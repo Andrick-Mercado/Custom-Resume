@@ -10,12 +10,28 @@ internal class PretendGitHub : FakeGitHub
     /// <summary>The page behind "Open GitHub". Opening it approves the sign-in.</summary>
     public const string ApprovalPath = "/pretend-github/";
 
+    private const string OwnSite = "me/me.github.io";
+
     private readonly string _code = Guid.NewGuid().ToString("N")[..8].ToUpperInvariant().Insert(4, "-");
     private readonly HashSet<string> _approved;
     private readonly string _address;
     private int _looks;
 
-    public PretendGitHub(HashSet<string> approved, string address) => (_approved, _address) = (approved, address);
+    public PretendGitHub(HashSet<string> approved, string address) : base(Site(""))
+    {
+        (_approved, _address) = (approved, address);
+        // A site that was published from another computer, and a template that has got a new feature since.
+        Others[OwnSite] = new FakeGitHub(Site("Made on my laptop"));
+        var template = Others["Andrick-Mercado/Custom-Resume"] = new FakeGitHub(Site(""));
+        template.Push("src/CustomResume.Blazor/App.razor", "new");
+        Others[OwnSite].Push("src/CustomResume.Blazor/App.razor", "changed by hand");
+    }
+
+    private static Dictionary<string, string> Site(string title) => new()
+    {
+        ["src/CustomResume.Blazor/App.razor"] = "old",
+        [DataPath] = $$$$"""{"websiteData":{"mainPage":{"title":"{{{{title}}}}"}},"personalInformation":{"person":{"fullName":"Me"}}}"""
+    };
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
@@ -35,6 +51,7 @@ internal class PretendGitHub : FakeGitHub
                     ? Json(Repository("my-site"), HttpStatusCode.Created)
                     : Json(new { message = "Name already exists on this account" }, HttpStatusCode.UnprocessableEntity);
             case $"GET {Repo}/actions/runs":
+            case $"GET /repos/{OwnSite}/actions/runs":
                 // Queued, then running, then done.
                 var look = _looks++ % 6;
                 return Json(new

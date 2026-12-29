@@ -10,6 +10,8 @@ public enum HttpStatusResult
     ServerError,
     Unauthorized,
     PreconditionFailed,
+    /// <summary>Something else was changed in the meantime, and nothing was overwritten.</summary>
+    Conflict,
     NotFound
 }
 

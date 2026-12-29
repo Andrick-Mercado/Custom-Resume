@@ -1,6 +1,9 @@
+using System.Text;
 using System.Text.Json;
 using CustomResume.Library.Application;
+using CustomResume.Library.Domain;
 using CustomResume.Library.Infrastructure.Drafts;
+using CustomResume.Library.Infrastructure.Extensions;
 using Microsoft.Extensions.Logging;
 
 namespace CustomResume.Library.Infrastructure.GitHub;
@@ -16,8 +19,8 @@ public enum PublishStep
 }
 
 /// <summary>
-/// Puts the draft on GitHub, one step after the other, and holds what the publish screen shows. Publishing takes some
-/// minutes, so it goes on while the screen is closed.
+/// Puts the draft on GitHub, one step after the other, brings a published site back into the editor, updates its code,
+/// and holds what the publish screen shows. Publishing takes some minutes, so it goes on while the screen is closed.
 /// </summary>
 /// <param name="folder">Where the app remembers which repository the site is in.</param>
 public class SitePublisher(string folder, ISiteDraft draft, IGitHubAuthService auth, IGitHubService gitHub, GitHubOptions options, ILogger<SitePublisher> logger)
@@ -58,6 +61,21 @@ public class SitePublisher(string folder, ISiteDraft draft, IGitHubAuthService a
     public string SiteUrl { get; private set; }
 
     public IReadOnlyList<string> Errors { get; private set; } = [];
+
+    /// <summary>True when the last publish stopped, because the target has content that this app did not put there.</summary>
+    public bool WouldReplaceSite { get; private set; }
+
+    /// <summary>True when opening the target stopped, because the draft has edits that are not published.</summary>
+    public bool WouldReplaceDraft { get; private set; }
+
+    /// <summary>The name of the site that was just opened in the editor.</summary>
+    public string OpenedSite { get; private set; }
+
+    /// <summary>What a newer template would change in the target, once <see cref="FindUpdateAsync"/> has looked.</summary>
+    public CodeUpdate Update { get; private set; }
+
+    /// <summary>True when <see cref="Step"/> is about an update of the site's code.</summary>
+    public bool IsCodeUpdate { get; private set; }
 
     /// <summary>Finds out who is signed in. Does nothing when that is already known.</summary>
     public Task LoadAsync() => User is not null ? Task.CompletedTask : RunAsync(async cancellationToken =>
@@ -103,14 +121,17 @@ public class SitePublisher(string folder, ISiteDraft draft, IGitHubAuthService a
         Target = repository;
         Step = PublishStep.None;
         Errors = [];
+        ClearAnswers();
         Changed?.Invoke();
     }
 
     /// <summary>Publishes the draft to <see cref="Target"/>.</summary>
     /// <param name="newName">The name of the repository to make when there is no target.</param>
-    public Task PublishAsync(string newName = null) => RunAsync(async cancellationToken =>
+    /// <param name="replaceSite">Whether to replace content that this app did not put there.</param>
+    public Task PublishAsync(string newName = null, bool replaceSite = false) => RunAsync(async cancellationToken =>
     {
         Step = PublishStep.None;
+        IsCodeUpdate = false;
         DeploymentUrl = SiteUrl = null;
 
         var problems = await draft.GetProblemsAsync();
@@ -141,15 +162,90 @@ public class SitePublisher(string folder, ISiteDraft draft, IGitHubAuthService a
         ShowStep(PublishStep.Uploading);
         var files = await draft.GetFilesAsync();
         var record = await ReadRecordAsync();
-        var oldPictures = record?.Repository == Target.FullName ? record.Pictures : [];
+        var isKnown = record?.Repository == Target.FullName;
+        var oldPictures = isKnown ? record.Pictures : [];
+        // A repository that the app has made and not yet filled still has the template's content, which nobody misses.
+        var expected = replaceSite ? null : isKnown ? record.Content : "unknown";
+        var websiteData = Encoding.UTF8.GetBytes(files.WebsiteData);
         var commit = await gitHub.PublishAsync(Target,
-            [new(options.SiteDataPath, System.Text.Encoding.UTF8.GetBytes(files.WebsiteData)), .. files.Images.Select(image => new SiteFile(image.Key, image.Value))],
-            oldPictures.Except(files.Images.Keys).ToList(), cancellationToken: cancellationToken);
-        if (Failed(commit)) return;
-        await SaveRecordAsync(new(Target.FullName, [.. files.Images.Keys]));
+            [new(options.SiteDataPath, websiteData), .. files.Images.Select(image => new SiteFile(image.Key, image.Value))],
+            oldPictures.Except(files.Images.Keys).ToList(), expected, cancellationToken: cancellationToken);
+        if (commit.HttpResult is HttpStatusResult.Conflict)
+        {
+            Step = PublishStep.None;
+            WouldReplaceSite = true;
+            return;
+        }
 
+        if (Failed(commit)) return;
+        var content = GitHubService.BlobSha(websiteData);
+        await SaveRecordAsync(new(Target.FullName, [.. files.Images.Keys], content, content));
+
+        await DeployAsync(commit.Data, cancellationToken);
+    });
+
+    /// <summary>Puts the content of <see cref="Target"/> in the place of the draft.</summary>
+    /// <param name="replaceDraft">Whether to lose edits that are not published.</param>
+    public Task OpenAsync(bool replaceDraft = false) => RunAsync(async cancellationToken =>
+    {
+        Step = PublishStep.None;
+        var record = await ReadRecordAsync();
+        if (replaceDraft is false && await HasUnpublishedEditsAsync(record))
+        {
+            WouldReplaceDraft = true;
+            return;
+        }
+
+        var site = await gitHub.GetSiteAsync(Target, cancellationToken);
+        if (Failed(site)) return;
+
+        // If the app stops halfway, it must not take the draft for the site that it published before.
+        if (File.Exists(_recordFile)) File.Delete(_recordFile);
+        var pictures = new List<string>();
+        var opened = await draft.OpenAsync(site.Data.WebsiteData, async path =>
+        {
+            if (site.Data.Files.TryGetValue(path, out var sha) is false) return Result<byte[]>.Successful(null);
+            var picture = await gitHub.GetFileAsync(Target, sha, cancellationToken);
+            // The app removes its own pictures when they are no longer used, and never the user's.
+            if (picture.IsSuccessful && SiteDraft.IsAddedByApp(path, picture.Data)) pictures.Add(path);
+            return picture;
+        });
+        if (Failed(opened))
+        {
+            if (record is not null) await SaveRecordAsync(record);
+            return;
+        }
+
+        await SaveRecordAsync(new(Target.FullName, pictures, site.Data.DataSha, await GetDraftShaAsync()));
+        OpenedSite = Target.FullName;
+    });
+
+    /// <summary>Compares the code of <see cref="Target"/> with the newest template.</summary>
+    public Task FindUpdateAsync() => RunAsync(async cancellationToken =>
+    {
+        Step = PublishStep.None;
+        var update = await gitHub.FindCodeUpdateAsync(Target, cancellationToken);
+        if (Failed(update)) return;
+        Update = update.Data;
+    });
+
+    /// <summary>Applies an update that <see cref="FindUpdateAsync"/> has found. The site's content stays as it is.</summary>
+    public Task UpdateCodeAsync(CodeUpdate update) => RunAsync(async cancellationToken =>
+    {
+        IsNewSite = false;
+        IsCodeUpdate = true;
+        DeploymentUrl = SiteUrl = null;
+        ShowStep(PublishStep.Uploading);
+        var commit = await gitHub.UpdateCodeAsync(Target, update, cancellationToken);
+        if (Failed(commit)) return;
+
+        await DeployAsync(commit.Data, cancellationToken);
+    });
+
+    private async Task DeployAsync(PublishedCommit commit, CancellationToken cancellationToken)
+    {
         ShowStep(PublishStep.Deploying);
-        var deployment = await gitHub.WaitForDeploymentAsync(Target, commit.Data, new DeploymentProgress(this), cancellationToken);
+        var deployment = await gitHub.WaitForDeploymentAsync(Target, commit, new DeploymentProgress(this), cancellationToken);
         if (Failed(deployment)) return;
         DeploymentUrl = deployment.Data.Url;
 
@@ -159,7 +255,17 @@ public class SitePublisher(string folder, ISiteDraft draft, IGitHubAuthService a
 
         SiteUrl = pages.Data;
         ShowStep(PublishStep.Done);
-    });
+    }
+
+    private async Task<bool> HasUnpublishedEditsAsync(PublishRecord record)
+    {
+        var current = await GetDraftShaAsync();
+        return current != record?.Draft && current != ShaOf(DefaultSite.Create());
+    }
+
+    private async Task<string> GetDraftShaAsync() => ShaOf(await draft.GetAsync());
+
+    private static string ShaOf(WebsiteDatabaseData data) => GitHubService.BlobSha(Encoding.UTF8.GetBytes(data.Serialize()));
 
     private async Task LoadAccountAsync(CancellationToken cancellationToken)
     {
@@ -195,6 +301,7 @@ public class SitePublisher(string folder, ISiteDraft draft, IGitHubAuthService a
 
         var cancellation = _cancellation = new CancellationTokenSource();
         Errors = [];
+        ClearAnswers();
         Changed?.Invoke();
         try
         {
@@ -227,8 +334,17 @@ public class SitePublisher(string folder, ISiteDraft draft, IGitHubAuthService a
         return true;
     }
 
+    /// <summary>What an earlier action found out may no longer be true after the next one.</summary>
+    private void ClearAnswers()
+    {
+        WouldReplaceSite = WouldReplaceDraft = false;
+        OpenedSite = null;
+        Update = null;
+    }
+
     private void Forget()
     {
+        ClearAnswers();
         User = null;
         Repositories = [];
         Target = null;
@@ -271,7 +387,9 @@ public class SitePublisher(string folder, ISiteDraft draft, IGitHubAuthService a
 
     /// <param name="Repository">The full name, such as "me/my-site".</param>
     /// <param name="Pictures">The pictures that the app added, so that it can remove the ones that are no longer used.</param>
-    private record PublishRecord(string Repository, List<string> Pictures);
+    /// <param name="Content">The version of the site data that the app published or opened last. Null before the first publish.</param>
+    /// <param name="Draft">The version of the draft at that time. Not always the same, because the app writes the file in its own way.</param>
+    private record PublishRecord(string Repository, List<string> Pictures, string Content = null, string Draft = null);
 
     private class DeploymentProgress(SitePublisher publisher) : IProgress<Deployment>
     {

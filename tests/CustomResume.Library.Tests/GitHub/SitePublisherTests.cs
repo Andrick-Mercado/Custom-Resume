@@ -198,4 +198,135 @@ public sealed class SitePublisherTests : IDisposable
         Assert.False(publisher.IsBusy);
         Assert.Equal("me/my-site", publisher.Target.FullName);
     }
+
+    private static readonly GitHubRepository _other = new("my-site", "me/my-site", "https://github.com/me/my-site", "main", false, false);
+
+    private static string SiteWith(string title, string picture = null) =>
+        $$$$"""{"websiteData":{"mainPage":{"title":"{{{{title}}}}","imageRoute":"{{{{picture}}}}"}},"personalInformation":{"person":{"fullName":"Me"}}}""";
+
+    private async Task<string> TitleAsync() => (await _draft.GetAsync()).WebsiteData.MainPage.Title;
+
+    private Task EditAsync(string title) => _draft.UpdateAsync(data => data.WebsiteData.MainPage.Title = title);
+
+    [Fact]
+    public async Task A_site_from_elsewhere_is_replaced_only_when_the_user_says_so()
+    {
+        _gitHub.Push(FakeGitHub.DataPath, SiteWith("From my laptop"));
+        var before = _gitHub.Head;
+        var publisher = await OpenLoadedAsync();
+        publisher.Select(_other);
+
+        await publisher.PublishAsync();
+        Assert.True(publisher.WouldReplaceSite);
+        Assert.Empty(publisher.Errors);
+        Assert.Equal(PublishStep.None, publisher.Step);
+        Assert.Equal(before, _gitHub.Head);
+
+        await publisher.PublishAsync(replaceSite: true);
+        Assert.False(publisher.WouldReplaceSite);
+        Assert.Equal(PublishStep.Done, publisher.Step);
+
+        // From now on it is known, until someone else changes it.
+        await EditAsync("Again");
+        await publisher.PublishAsync();
+        Assert.Equal(PublishStep.Done, publisher.Step);
+        _gitHub.Push(FakeGitHub.DataPath, SiteWith("From my laptop"));
+        await publisher.PublishAsync();
+        Assert.True(publisher.WouldReplaceSite);
+    }
+
+    [Fact]
+    public async Task A_published_site_can_be_opened_edited_and_published_again()
+    {
+        _gitHub.Push(Images + "me.png", _png);
+        _gitHub.Push(FakeGitHub.DataPath, "\uFEFF" + SiteWith("From my laptop", "images/me.png"));
+        var publisher = await OpenLoadedAsync();
+        publisher.Select(_other);
+
+        await publisher.OpenAsync();
+
+        Assert.Empty(publisher.Errors);
+        Assert.Equal("me/my-site", publisher.OpenedSite);
+        Assert.Equal("From my laptop", await TitleAsync());
+        Assert.False(_draft.CanUndo);
+        var picture = Assert.Single((await _draft.GetFilesAsync()).Images);
+        Assert.Matches("^images/me-[0-9a-f]{8}\\.png$", picture.Key);
+        Assert.Equal(_png, picture.Value);
+
+        await EditAsync("Edited here");
+        _repositories = [_mySite];
+        publisher = await OpenLoadedAsync();
+        Assert.Equal("me/my-site", publisher.Target.FullName);
+        await publisher.PublishAsync();
+        Assert.Equal(PublishStep.Done, publisher.Step);
+        Assert.Contains("Edited here", _gitHub.Files[FakeGitHub.DataPath]);
+        // The user put this one there, so it stays.
+        Assert.Contains(Images + "me.png", _gitHub.Files.Keys);
+
+        // The app put the other one there. Another computer knows that too, once it has opened the site.
+        File.Delete(Path.Combine(_folder, "published.json"));
+        File.Delete(Path.Combine(_folder, picture.Key));
+        publisher.Select(_other);
+        await publisher.OpenAsync(replaceDraft: true);
+        Assert.Equal(picture.Key, Assert.Single((await _draft.GetFilesAsync()).Images).Key);
+        await _draft.UpdateAsync(data => data.WebsiteData.MainPage.ImageRoute = "");
+        await publisher.PublishAsync();
+        Assert.Equal([Images + "me.png"], _gitHub.Files.Keys.Where(path => path.StartsWith(Images)));
+    }
+
+    [Fact]
+    public async Task Edits_that_are_not_published_are_deleted_only_when_the_user_says_so()
+    {
+        var publisher = await OpenLoadedAsync();
+        await publisher.PublishAsync("my-site");
+        await publisher.OpenAsync();
+        Assert.False(publisher.WouldReplaceDraft);
+        Assert.Equal("me/my-site", publisher.OpenedSite);
+
+        await EditAsync("Not published");
+        await publisher.OpenAsync();
+        Assert.True(publisher.WouldReplaceDraft);
+        Assert.Equal("Not published", await TitleAsync());
+
+        await publisher.OpenAsync(replaceDraft: true);
+        Assert.Equal("About Me", await TitleAsync());
+    }
+
+    [Fact]
+    public async Task A_site_that_cannot_be_read_leaves_the_draft_and_the_record_alone()
+    {
+        var publisher = await OpenLoadedAsync();
+        await publisher.PublishAsync("my-site");
+        _gitHub.Push(FakeGitHub.DataPath, """{"configurations":{"websiteTheme":"Purple"}}""");
+
+        await publisher.OpenAsync();
+
+        Assert.Contains("newer version", Assert.Single(publisher.Errors));
+        Assert.Equal("About Me", await TitleAsync());
+        _repositories = [_mySite];
+        Assert.Equal("me/my-site", (await OpenLoadedAsync()).Target.FullName);
+    }
+
+    [Fact]
+    public async Task The_code_of_a_site_is_updated_and_deployed()
+    {
+        _gitHub.Push("App.razor", "1");
+        var template = _gitHub.Others["Andrick-Mercado/Custom-Resume"] = new FakeGitHub(_gitHub.Files);
+        var publisher = await OpenLoadedAsync();
+        await publisher.PublishAsync("my-site");
+        template.Push("App.razor", "2");
+
+        await publisher.FindUpdateAsync();
+        Assert.NotEmpty(publisher.Update.Changes);
+        await publisher.UpdateCodeAsync(publisher.Update);
+
+        Assert.Empty(publisher.Errors);
+        Assert.Equal(PublishStep.Done, publisher.Step);
+        Assert.True(publisher.IsCodeUpdate);
+        Assert.Equal("2", _gitHub.Files["App.razor"]);
+        // The content is still the one that this app published.
+        await EditAsync("After the update");
+        await publisher.PublishAsync();
+        Assert.Equal(PublishStep.Done, publisher.Step);
+    }
 }

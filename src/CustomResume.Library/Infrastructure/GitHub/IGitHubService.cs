@@ -25,11 +25,33 @@ public interface IGitHubService
     /// <param name="repository">A repository made by <see cref="CreateSiteAsync"/>. Any other is refused.</param>
     /// <param name="files">The files to add or replace.</param>
     /// <param name="deletedPaths">The files to remove, as paths relative to the site's wwwroot folder.</param>
+    /// <param name="expectedDataSha">
+    /// The version of the site data that may be replaced. If the repository has another one, the result is
+    /// <see cref="HttpStatusResult.Conflict"/> and nothing changes. Null replaces any version.
+    /// </param>
     /// <param name="message">The commit message.</param>
     /// <param name="cancellationToken">Stops the upload. The repository changes only in the last step.</param>
     Task<Result<PublishedCommit>> PublishAsync(GitHubRepository repository, IReadOnlyCollection<SiteFile> files,
-        IReadOnlyCollection<string> deletedPaths = null, string message = "Update site content",
+        IReadOnlyCollection<string> deletedPaths = null, string expectedDataSha = null, string message = "Update site content",
         CancellationToken cancellationToken = default);
+
+    /// <summary>Reads the site data and the list of files. Refuses a repository that is not a site.</summary>
+    Task<Result<PublishedSite>> GetSiteAsync(GitHubRepository repository, CancellationToken cancellationToken = default);
+
+    /// <summary>Reads a file by the name that <see cref="PublishedSite.Files"/> gives.</summary>
+    Task<Result<byte[]>> GetFileAsync(GitHubRepository repository, string sha, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Compares the site's code with the newest template. The user's content is left out, and so are files that only the
+    /// user changed.
+    /// </summary>
+    Task<Result<CodeUpdate>> FindCodeUpdateAsync(GitHubRepository repository, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Applies the update in one commit. The result is <see cref="HttpStatusResult.Conflict"/> when the repository has
+    /// changed since <see cref="FindCodeUpdateAsync"/>.
+    /// </summary>
+    Task<Result<PublishedCommit>> UpdateCodeAsync(GitHubRepository repository, CodeUpdate update, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Waits until GitHub has built and tested the site of this commit, which takes some minutes. For a commit without

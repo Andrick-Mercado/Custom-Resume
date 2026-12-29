@@ -43,14 +43,50 @@
         else
         {
             <MudText Typo="Typo.body2" Class="mb-3">
-                This replaces the content of the site in
+                Publishing replaces the content of the site in
                 <MudLink Href="@Publisher.Target.HtmlUrl" Target="_blank" Color="Color.Inherit" Underline="Underline.Always" Typo="Typo.body2">@Publisher.Target.FullName</MudLink>.
                 Earlier versions stay in its history.
             </MudText>
         }
 
+        @if (Publisher.WouldReplaceSite)
+        {
+            <MudAlert Severity="Severity.Warning" Class="mb-3" Style="color:inherit" role="alert">
+                <div>
+                    The site in @Publisher.Target?.FullName has content that is not from this app on this computer. Publishing would replace it.
+                    To keep it, edit that site instead.
+                </div>
+                <MudButton Size="Size.Small" Color="Color.Inherit" OnClick="@(() => Publisher.OpenAsync())">Edit that site</MudButton>
+                <MudButton Size="Size.Small" Color="Color.Inherit" OnClick="@(() => Publisher.PublishAsync(replaceSite: true))">Replace it</MudButton>
+            </MudAlert>
+        }
+        @if (Publisher.WouldReplaceDraft)
+        {
+            <MudAlert Severity="Severity.Warning" Class="mb-3" Style="color:inherit" role="alert">
+                <div>The site in the editor has changes that are not published. Opening @Publisher.Target?.FullName would delete them.</div>
+                <MudButton Size="Size.Small" Color="Color.Inherit" OnClick="@(() => Publisher.OpenAsync(replaceDraft: true))">Delete them and open</MudButton>
+                <MudButton Size="Size.Small" Color="Color.Inherit" OnClick="@(() => Publisher.Select(Publisher.Target))">Keep them</MudButton>
+            </MudAlert>
+        }
+
         <MudButton Variant="Variant.Outlined" Color="Color.Inherit" StartIcon="@Icons.Material.Filled.CloudUpload" OnClick="@(() => Publisher.PublishAsync(Name))"
                    Disabled="@(Publisher.IsBusy || HasProblems || Publisher.Target is null && string.IsNullOrEmpty(Name))">Publish</MudButton>
+
+        @if (Publisher.Target is not null)
+        {
+            <MudButton Class="ml-2" Color="Color.Inherit" StartIcon="@Icons.Material.Filled.CloudDownload" OnClick="@(() => Publisher.OpenAsync())"
+                       Disabled="Publisher.IsBusy">Open in the editor</MudButton>
+        }
+
+        @if (Publisher.OpenedSite is { } opened)
+        {
+            <MudAlert Severity="Severity.Success" Class="mt-3" Style="color:inherit">You are now editing @opened. Publish when you are done.</MudAlert>
+        }
+
+        @if (Publisher.IsBusy && Publisher.Step is PublishStep.None)
+        {
+            <MudProgressLinear Indeterminate="true" Class="mt-4" aria-label="Asking GitHub"/>
+        }
 
         @if (Publisher.Step is not PublishStep.None)
         {
@@ -68,7 +104,7 @@
                         {
                             <MudIcon Icon="@IconOf(step)" Class="mr-2"/>
                         }
-                        <MudText Typo="Typo.body2">@text</MudText>
+                        <MudText Typo="Typo.body2">@(step is PublishStep.Uploading && Publisher.IsCodeUpdate ? "Update the site's code" : text)</MudText>
                     </li>
                 }
             </ul>
@@ -91,6 +127,38 @@
                 GitHub can take a few more minutes to show it.
             </MudAlert>
         }
+
+        @if (Publisher.Target is not null)
+        {
+            <MudDivider Class="my-4"/>
+            <MudText Typo="Typo.subtitle1">New features for this site</MudText>
+            <MudText Typo="Typo.body2" Class="mb-2">A published site keeps the code it was made with. An update brings it the newest features and fixes, and keeps your content.</MudText>
+            @if (Publisher.Update is not { } update)
+            {
+                <MudButton Color="Color.Inherit" StartIcon="@Icons.Material.Filled.Update" OnClick="Publisher.FindUpdateAsync" Disabled="Publisher.IsBusy">Look for an update</MudButton>
+            }
+            else if (update.Changes.Count == 0)
+            {
+                <MudText Typo="Typo.body2" role="status">This site is up to date.</MudText>
+            }
+            else
+            {
+                <MudText Typo="Typo.body2" role="status">There is an update for this site.</MudText>
+                @if (update.Replaced.Count > 0)
+                {
+                    <MudAlert Severity="Severity.Warning" Class="my-2" Style="color:inherit">
+                        You changed these files on GitHub, and the update replaces them. Your versions stay in the history.
+                        <ul class="ml-4">
+                            @foreach (var path in update.Replaced)
+                            {
+                                <li style="overflow-wrap:anywhere">@path</li>
+                            }
+                        </ul>
+                    </MudAlert>
+                }
+                <MudButton Class="mt-2" Variant="Variant.Outlined" Color="Color.Inherit" StartIcon="@Icons.Material.Filled.Update" OnClick="@(() => Publisher.UpdateCodeAsync(update))">Update the site</MudButton>
+            }
+        }
     }
     else if (Publisher.IsBusy || Publisher.IsLoaded is false)
     {
@@ -103,7 +171,7 @@
         </MudText>
         <MudButton Variant="Variant.Outlined" Color="Color.Inherit" StartIcon="@Icons.Custom.Brands.GitHub" OnClick="Publisher.SignInAsync">Sign in with GitHub</MudButton>
         <MudText Typo="Typo.body2" Class="mt-3">
-            GitHub will ask you to give the app access to your repositories. It changes only the one that you publish to, and you can
+            GitHub will ask you to give the app access to your repositories. It changes only the one that you choose here, and you can
             <MudLink Href="@Auth.ManageAccessUrl" Target="_blank" Color="Color.Inherit" Underline="Underline.Always" Typo="Typo.body2">take the access away</MudLink> at any time.
         </MudText>
     }
