@@ -1,0 +1,158 @@
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace CustomResume.Library.Tests.GitHub;
+
+/// <summary>Answers like GitHub does for the requests that the app makes, with one repository kept in memory.</summary>
+internal class FakeGitHub : HttpMessageHandler
+{
+    public const string Repo = "/repos/me/my-site";
+    public const string DataPath = "src/CustomResume.Blazor/wwwroot/database/websiteData.json";
+
+    private readonly Dictionary<string, string> _blobs = [];
+    private readonly Dictionary<string, Dictionary<string, string>> _trees = [];
+    private readonly Dictionary<string, (string Tree, string Parent, string Message)> _commits = [];
+
+    public FakeGitHub()
+    {
+        Head = Commit(new Dictionary<string, string> { ["README.md"] = "read me", [DataPath] = "{}", [".github/workflows/deploy.yml"] = "on: push" }, null, "Initial commit");
+    }
+
+    public string Head { get; private set; }
+    public string ValidToken { get; set; } = "token-1";
+    public List<string> Requests { get; } = [];
+    public List<HttpRequestHeadersSnapshot> Headers { get; } = [];
+
+    /// <summary>Answers that are given once, before the usual ones. The key is such as "POST /login/device/code".</summary>
+    public Dictionary<string, Queue<Func<HttpResponseMessage>>> Scripted { get; } = [];
+
+    /// <summary>Runs just before the branch is moved, to act as someone else who pushes.</summary>
+    public Action BeforeMove { get; set; }
+
+    public JsonObject Pages { get; set; }
+    public Dictionary<string, string> LastForm { get; private set; }
+    public JsonNode LastBody { get; private set; }
+
+    public Dictionary<string, string> Files => _trees[_commits[Head].Tree].ToDictionary(file => file.Key, file => _blobs[file.Value]);
+    public string HeadMessage => _commits[Head].Message;
+    public string HeadParent => _commits[Head].Parent;
+
+    public void Script(string request, params Func<HttpResponseMessage>[] answers) => Scripted[request] = new(answers);
+
+    public void Push(string path, string content)
+    {
+        var files = Files;
+        files[path] = content;
+        Head = Commit(files, Head, "Someone else");
+    }
+
+    public static HttpResponseMessage Json(object body, HttpStatusCode status = HttpStatusCode.OK) =>
+        new(status) { Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json") };
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        var path = request.RequestUri!.AbsolutePath;
+        var key = $"{request.Method} {path}";
+        Requests.Add(key);
+        Headers.Add(new(request.Headers.Authorization?.ToString(), request.Headers.TryGetValues("X-GitHub-Api-Version", out var v) ? v.Single() : null));
+
+        var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken);
+        if (request.RequestUri.Host == "github.com")
+            LastForm = body.Split('&').Select(pair => pair.Split('=')).ToDictionary(pair => pair[0], pair => WebUtility.UrlDecode(pair[1]));
+        else if (body.Length > 0)
+            LastBody = JsonNode.Parse(body);
+
+        if (Scripted.TryGetValue(key, out var answers) && answers.TryDequeue(out var answer))
+            return answer();
+        if (request.RequestUri.Host == "api.github.com" && request.Headers.Authorization?.Parameter != ValidToken)
+            return Json(new { message = "Bad credentials" }, HttpStatusCode.Unauthorized);
+
+        return key switch
+        {
+            $"GET {Repo}/git/ref/heads/main" => Json(new { @ref = "refs/heads/main", @object = new { sha = Head, type = "commit" } }),
+            _ when key.StartsWith($"GET {Repo}/git/commits/") => Json(new { sha = Last(path), tree = new { sha = _commits[Last(path)].Tree } }),
+            _ when key.StartsWith($"GET {Repo}/git/trees/") => Json(new
+            {
+                truncated = false,
+                tree = _trees[Last(path)].Select(file => new { path = file.Key, type = "blob", sha = file.Value })
+                    .Append(new { path = "src", type = "tree", sha = "folder" })
+            }),
+            $"POST {Repo}/git/blobs" => Json(new { sha = Blob(Encoding.UTF8.GetString(Convert.FromBase64String((string)LastBody!["content"]))) }, HttpStatusCode.Created),
+            $"POST {Repo}/git/trees" => CreateTree(),
+            $"POST {Repo}/git/commits" => Json(new { sha = Commit((string)LastBody!["tree"], (string)LastBody["parents"]![0], (string)LastBody["message"]) }, HttpStatusCode.Created),
+            $"PATCH {Repo}/git/refs/heads/main" => Move(),
+            $"GET {Repo}/pages" when Pages is not null => Json(Pages),
+            $"POST {Repo}/pages" => SetPages(HttpStatusCode.Created),
+            $"PUT {Repo}/pages" => SetPages(HttpStatusCode.NoContent),
+            _ => Json(new { message = "Not Found" }, HttpStatusCode.NotFound)
+        };
+    }
+
+    private HttpResponseMessage CreateTree()
+    {
+        var files = new Dictionary<string, string>(_trees[(string)LastBody!["base_tree"]]);
+        foreach (var entry in LastBody["tree"]!.AsArray())
+        {
+            var path = (string)entry!["path"];
+            // GitHub needs the null to be written out. Without it the entry is refused.
+            if (entry.AsObject().ContainsKey("sha") is false)
+                return Json(new { message = "Must supply tree.sha or tree.content" }, HttpStatusCode.UnprocessableEntity);
+            if (entry["sha"] is { } sha)
+                files[path] = (string)sha;
+            else if (files.Remove(path) is false)
+                return Json(new { message = "GitRPC::BadObjectState" }, HttpStatusCode.UnprocessableEntity);
+        }
+
+        return Json(new { sha = Tree(files) }, HttpStatusCode.Created);
+    }
+
+    private HttpResponseMessage Move()
+    {
+        BeforeMove?.Invoke();
+        var commit = (string)LastBody!["sha"];
+        if ((bool)LastBody["force"] is false && _commits[commit].Parent != Head)
+            return Json(new { message = "Update is not a fast forward" }, HttpStatusCode.UnprocessableEntity);
+
+        Head = commit;
+        return Json(new { @object = new { sha = commit } });
+    }
+
+    private HttpResponseMessage SetPages(HttpStatusCode status)
+    {
+        Pages = LastBody!.DeepClone().AsObject();
+        Pages["html_url"] = "https://me.github.io/my-site/";
+        return status is HttpStatusCode.NoContent ? new(status) : Json(Pages, status);
+    }
+
+    private string Blob(string content)
+    {
+        var bytes = Encoding.UTF8.GetBytes(content);
+        var sha = Convert.ToHexStringLower(SHA1.HashData([.. Encoding.ASCII.GetBytes($"blob {bytes.Length}\0"), .. bytes]));
+        _blobs[sha] = content;
+        return sha;
+    }
+
+    private string Tree(Dictionary<string, string> files)
+    {
+        var sha = $"tree-{_trees.Count}";
+        _trees[sha] = files;
+        return sha;
+    }
+
+    private string Commit(Dictionary<string, string> files, string parent, string message) =>
+        Commit(Tree(files.ToDictionary(file => file.Key, file => Blob(file.Value))), parent, message);
+
+    private string Commit(string tree, string parent, string message)
+    {
+        var sha = $"commit-{_commits.Count}";
+        _commits[sha] = (tree, parent, message);
+        return sha;
+    }
+
+    private static string Last(string path) => path[(path.LastIndexOf('/') + 1)..];
+
+    internal record HttpRequestHeadersSnapshot(string Authorization, string ApiVersion);
+}
