@@ -1,0 +1,23 @@
+<Project>
+
+	<PropertyGroup>
+		<ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageVersion Include="Blazored.LocalStorage" Version="4.5.0" />
+		<PackageVersion Include="Microsoft.AspNetCore.Components.Web" Version="10.0.16" />
+		<PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.16" />
+		<PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.16" />
+		<PackageVersion Include="Microsoft.AspNetCore.Components.WebView.Maui" Version="10.0.130" />
+		<PackageVersion Include="Microsoft.Extensions.Logging.Debug" Version="10.0.16" />
+		<PackageVersion Include="Microsoft.Maui.Controls" Version="10.0.130" />
+		<PackageVersion Include="Microsoft.Maui.Essentials" Version="10.0.130" />
+		<PackageVersion Include="MudBlazor" Version="9.17.0" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<PackageVersion Include="xunit.v3" Version="4.0.4" />
+	</ItemGroup>
+
+</Project>

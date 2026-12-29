@@ -30,7 +30,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'global.json') }}
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Packages.props', 'global.json') }}
           restore-keys: |
             nuget-${{ runner.os }}-
 
@@ -38,7 +38,7 @@ jobs:
         run: dotnet workload install wasm-tools
 
       - name: Run unit tests
-        run: dotnet test tests/CustomResume.Library.Tests -c Release --nologo
+        run: dotnet test --project tests/CustomResume.Library.Tests -c Release --nologo
 
       - name: Publish
         run: dotnet publish src/CustomResume.Blazor/CustomResume.Blazor.csproj -c Release -o prerender/output --nologo
