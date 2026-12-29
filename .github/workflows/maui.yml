@@ -45,9 +45,9 @@ jobs:
           $version = if ($env:VERSION) { @("-p:ApplicationDisplayVersion=$env:VERSION", "-p:ApplicationVersion=$env:GITHUB_RUN_NUMBER") } else { @() }
           dotnet publish src/CustomResume.Maui/CustomResume.Maui.csproj -c Release -o publish --nologo @version
 
-      # A build can succeed and still crash on start, for example over a missing service or runtime file.
+      # A build can succeed and still show an empty window, for example over a missing service or file.
       - name: Start the app
-        run: ./tests/maui/start-app.ps1 -Exe publish/CustomResume.Maui.exe -Screenshot screenshot.png
+        run: node tests/maui/start-app.mjs publish/CustomResume.Maui.exe screenshot.png
 
       - name: Upload screenshot
         if: always()
