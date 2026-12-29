@@ -24,7 +24,7 @@ public class GitHubAuthServiceTests
         var code = await _auth.StartSignInAsync(TestContext.Current.CancellationToken);
         Assert.Equal("WDJB-MJHT", code.Data.UserCode);
         Assert.Equal("https://github.com/login/device", code.Data.VerificationUri);
-        Assert.Equal("repo offline_access", _gitHub.LastForm["scope"]);
+        Assert.Equal("repo workflow offline_access", _gitHub.LastForm["scope"]);
         Assert.False(await _auth.IsSignedInAsync(TestContext.Current.CancellationToken));
 
         var result = await _auth.WaitForSignInAsync(code.Data, TestContext.Current.CancellationToken);

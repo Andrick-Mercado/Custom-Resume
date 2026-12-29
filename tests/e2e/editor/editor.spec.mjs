@@ -246,11 +246,51 @@ test('a new site is published, and then updated', async ({ page }) => {
   await expect(editor.getByRole('link', { name: 'https://me.github.io/my-site/' })).toBeVisible();
 
   await expect(field('Publish to')).toHaveValue('my-site');
-  await expect(editor.getByText('This replaces the content')).toBeVisible();
+  await expect(editor.getByText('Publishing replaces the content')).toBeVisible();
   await button('Publish').click();
   await expect(button('Stop waiting')).toBeVisible();
   await expect(editor.getByRole('list', { name: 'Progress' }).getByRole('listitem')).toHaveCount(3);
   await expect(editor.getByText('Your site is published at')).toBeVisible();
+});
+
+test('a site from another computer is opened, and not overwritten', async ({ page }) => {
+  await signIn(page);
+  await choose(page, 'Publish to', 'me.github.io');
+  await button('Publish').click();
+  await expect(editor.getByRole('alert')).toContainText('Publishing would replace it');
+
+  await button('Edit that site').click();
+  await expect(editor.getByText('You are now editing me/me.github.io')).toBeVisible();
+  await expect(site.getByText('Made on my laptop')).toBeVisible();
+  await expect(button('Undo')).toBeDisabled();
+
+  await tab('Main').click();
+  await fill('Title', 'Changed here');
+  await tab('Publish').click();
+  await button('Open in the editor').click();
+  await expect(editor.getByRole('alert')).toContainText('not published');
+  await button('Keep them').click();
+  await expect(editor.getByRole('alert')).toHaveCount(0);
+  await expect(site.getByText('Changed here')).toBeVisible();
+
+  await button('Open in the editor').click();
+  await button('Delete them and open').click();
+  await expect(site.getByText('Made on my laptop')).toBeVisible();
+});
+
+test('the code of a published site is updated', async ({ page }) => {
+  await signIn(page);
+  await expect(button('Look for an update')).toHaveCount(0);
+  await choose(page, 'Publish to', 'me.github.io');
+  await button('Look for an update').click();
+  await expect(editor.getByText('There is an update for this site.')).toBeVisible();
+  await expect(editor.getByRole('listitem')).toHaveText(['src/CustomResume.Blazor/App.razor']);
+
+  await button('Update the site').click();
+  await expect(editor.getByRole('list', { name: 'Progress' })).toContainText("Update the site's code");
+  await expect(editor.getByText('Your site is published at')).toBeVisible();
+  await button('Look for an update').click();
+  await expect(editor.getByText('This site is up to date.')).toBeVisible();
 });
 
 test('a site that cannot be published says why', async ({ page }) => {

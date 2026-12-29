@@ -11,6 +11,7 @@ namespace CustomResume.Library.Infrastructure.GitHub;
 public partial class GitHubService(HttpClient http, IGitHubAuthService auth, GitHubOptions options, TimeProvider time) : IGitHubService
 {
     private const string _apiVersion = "2026-03-10";
+    private const string NormalFile = "100644";
     private static readonly TimeSpan _copyPoll = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan _copyLimit = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan _deployPoll = TimeSpan.FromSeconds(10);
@@ -58,7 +59,7 @@ public partial class GitHubService(HttpClient http, IGitHubAuthService auth, Git
         var limit = time.GetUtcNow() + _copyLimit;
         while (true)
         {
-            var head = await GetHeadAsync(result.Data, cancellationToken);
+            var head = await GetHeadAsync(result.Data.FullName, result.Data.DefaultBranch, cancellationToken);
             if (head.IsSuccessful)
                 return result;
 
@@ -74,7 +75,7 @@ public partial class GitHubService(HttpClient http, IGitHubAuthService auth, Git
     }
 
     public async Task<Result<PublishedCommit>> PublishAsync(GitHubRepository repository, IReadOnlyCollection<SiteFile> files,
-        IReadOnlyCollection<string> deletedPaths = null, string message = "Update site content",
+        IReadOnlyCollection<string> deletedPaths = null, string expectedDataSha = null, string message = "Update site content",
         CancellationToken cancellationToken = default)
     {
         var uploads = new Dictionary<string, byte[]>();
@@ -97,7 +98,7 @@ public partial class GitHubService(HttpClient http, IGitHubAuthService auth, Git
         // Someone can push between reading the branch and moving it. The commit is then made again on top of theirs.
         for (var attempt = 1; ; attempt++)
         {
-            var (result, isOutdated) = await TryPublishAsync(repository, uploads, deletions, message, cancellationToken);
+            var (result, isOutdated) = await TryPublishAsync(repository, uploads, deletions, expectedDataSha, message, cancellationToken);
             if (isOutdated is false || attempt == 3)
                 return result;
         }
@@ -107,59 +108,116 @@ public partial class GitHubService(HttpClient http, IGitHubAuthService auth, Git
     }
 
     private async Task<(Result<PublishedCommit> Result, bool IsOutdated)> TryPublishAsync(GitHubRepository repository,
-        Dictionary<string, byte[]> uploads, HashSet<string> deletions, string message, CancellationToken cancellationToken)
+        Dictionary<string, byte[]> uploads, HashSet<string> deletions, string expectedDataSha, string message, CancellationToken cancellationToken)
     {
-        var git = $"repos/{repository.FullName}/git";
+        var branch = await ReadSiteBranchAsync(repository, cancellationToken);
+        if (branch.IsNotSuccessful)
+            return (branch.As<PublishedCommit>(), false);
 
-        var head = await GetHeadAsync(repository, cancellationToken);
-        if (head.IsNotSuccessful)
-            return (head.As<PublishedCommit>(), false);
-
-        var parent = await SendAsync<CommitResponse>(HttpMethod.Get, $"{git}/commits/{head.Data}", null, cancellationToken);
-        if (parent.IsNotSuccessful)
-            return (parent.As<PublishedCommit>(), false);
-
-        var tree = await SendAsync<TreeResponse>(HttpMethod.Get, $"{git}/trees/{parent.Data.Tree.Sha}?recursive=1", null, cancellationToken);
-        if (tree.IsNotSuccessful)
-            return (tree.As<PublishedCommit>(), false);
-
-        var existing = tree.Data.Tree.Where(entry => entry.Type == "blob").ToDictionary(entry => entry.Path, entry => entry.Sha);
-        if (existing.ContainsKey(options.SiteFolder + options.SiteDataPath) is false)
+        var existing = branch.Data.Files;
+        var dataPath = options.SiteFolder + options.SiteDataPath;
+        var dataSha = existing[dataPath].Sha;
+        if (expectedDataSha is not null && dataSha != expectedDataSha && (uploads.TryGetValue(dataPath, out var data) && BlobSha(data) == dataSha) is false)
             return (Result<PublishedCommit>.NotSuccessful(
-                [$"{repository.FullName} is not a site made with this app, so nothing was changed in it."], HttpStatusResult.BadRequest), false);
+                [$"The site in {repository.FullName} has other content than the app expected, so nothing was changed in it."], HttpStatusResult.Conflict), false);
 
         var changes = new List<object>();
         foreach (var (path, content) in uploads)
         {
-            if (existing.GetValueOrDefault(path) == BlobSha(content))
+            if (existing.GetValueOrDefault(path)?.Sha == BlobSha(content))
                 continue;
 
-            var blob = await SendAsync<ShaResponse>(HttpMethod.Post, $"{git}/blobs",
-                new { content = Convert.ToBase64String(content), encoding = "base64" }, cancellationToken);
+            var blob = await CreateBlobAsync(repository, content, cancellationToken);
             if (blob.IsNotSuccessful)
                 return (blob.As<PublishedCommit>(), false);
-            changes.Add(new { path, mode = "100644", type = "blob", sha = blob.Data.Sha });
+            changes.Add(new { path, mode = NormalFile, type = "blob", sha = blob.Data });
         }
 
-        // GitHub deletes a file whose sha is null, and refuses to delete one that does not exist.
-        changes.AddRange(deletions.Where(existing.ContainsKey)
-            .Select(path => new { path, mode = "100644", type = "blob", sha = (string)null }));
+        changes.AddRange(deletions.Where(existing.ContainsKey).Select(Deletion));
 
         // Only a repository that was just made from the template has a single commit.
-        if (parent.Data.Parents is [])
-            changes.AddRange(options.TemplateOnlyFiles.Where(existing.ContainsKey)
-                .Select(path => new { path, mode = "100644", type = "blob", sha = (string)null }));
+        if (branch.Data.IsFirstCommit)
+            changes.AddRange(options.TemplateOnlyFiles.Where(existing.ContainsKey).Select(Deletion));
 
         if (changes.Count == 0)
-            return (Result<PublishedCommit>.Successful(new PublishedCommit(head.Data, false)), false);
+            return (Result<PublishedCommit>.Successful(new PublishedCommit(branch.Data.Commit, false)), false);
 
-        var newTree = await SendAsync<ShaResponse>(HttpMethod.Post, $"{git}/trees",
-            new { base_tree = parent.Data.Tree.Sha, tree = changes }, cancellationToken);
-        if (newTree.IsNotSuccessful)
-            return (newTree.As<PublishedCommit>(), false);
+        return await CommitAsync(repository, branch.Data, changes, message, cancellationToken);
+    }
+
+    public async Task<Result<PublishedSite>> GetSiteAsync(GitHubRepository repository, CancellationToken cancellationToken = default)
+    {
+        var branch = await ReadSiteBranchAsync(repository, cancellationToken);
+        if (branch.IsNotSuccessful)
+            return branch.As<PublishedSite>();
+
+        var files = branch.Data.Files.Values.Where(file => file.Path.StartsWith(options.SiteFolder, StringComparison.Ordinal))
+            .ToDictionary(file => file.Path[options.SiteFolder.Length..], file => file.Sha);
+        var data = await GetFileAsync(repository, files[options.SiteDataPath], cancellationToken);
+        return data.IsSuccessful
+            // Some editors start a file with a mark that is not part of the JSON.
+            ? Result<PublishedSite>.Successful(new(files[options.SiteDataPath], Encoding.UTF8.GetString(data.Data).TrimStart('\uFEFF'), files))
+            : data.As<PublishedSite>();
+    }
+
+    public Task<Result<byte[]>> GetFileAsync(GitHubRepository repository, string sha, CancellationToken cancellationToken = default) =>
+        ReadBlobAsync(repository.FullName, sha, cancellationToken);
+
+    /// <summary>The newest commit of a site. A repository without the site data is refused.</summary>
+    private async Task<Result<Branch>> ReadSiteBranchAsync(GitHubRepository repository, CancellationToken cancellationToken)
+    {
+        var branch = await ReadBranchAsync(repository.FullName, repository.DefaultBranch, cancellationToken);
+        return branch.IsNotSuccessful || branch.Data.Files.ContainsKey(options.SiteFolder + options.SiteDataPath)
+            ? branch
+            : Result<Branch>.NotSuccessful([$"{repository.FullName} is not a site made with this app, so nothing was changed in it."], HttpStatusResult.BadRequest);
+    }
+
+    private async Task<Result<Branch>> ReadBranchAsync(string repository, string branch, CancellationToken cancellationToken)
+    {
+        var head = await GetHeadAsync(repository, branch, cancellationToken);
+        return head.IsSuccessful ? await ReadCommitAsync(repository, head.Data, cancellationToken) : head.As<Branch>();
+    }
+
+    private async Task<Result<Branch>> ReadCommitAsync(string repository, string sha, CancellationToken cancellationToken)
+    {
+        var commit = await SendAsync<CommitResponse>(HttpMethod.Get, $"repos/{repository}/git/commits/{sha}", null, cancellationToken);
+        if (commit.IsNotSuccessful)
+            return commit.As<Branch>();
+
+        var tree = await SendAsync<TreeResponse>(HttpMethod.Get, $"repos/{repository}/git/trees/{commit.Data.Tree.Sha}?recursive=1", null, cancellationToken);
+        return tree.IsSuccessful
+            ? Result<Branch>.Successful(new(sha, commit.Data.Tree.Sha, commit.Data.Parents is [], tree.Data.Truncated,
+                tree.Data.Tree.Where(entry => entry.Type == "blob").ToDictionary(entry => entry.Path)))
+            : tree.As<Branch>();
+    }
+
+    private async Task<Result<byte[]>> ReadBlobAsync(string repository, string sha, CancellationToken cancellationToken)
+    {
+        var blob = await SendAsync<BlobResponse>(HttpMethod.Get, $"repos/{repository}/git/blobs/{sha}", null, cancellationToken);
+        return blob.IsSuccessful ? Result<byte[]>.Successful(Convert.FromBase64String(blob.Data.Content)) : blob.As<byte[]>();
+    }
+
+    private async Task<Result<string>> CreateBlobAsync(GitHubRepository repository, byte[] content, CancellationToken cancellationToken)
+    {
+        var blob = await SendAsync<ShaResponse>(HttpMethod.Post, $"repos/{repository.FullName}/git/blobs",
+            new { content = Convert.ToBase64String(content), encoding = "base64" }, cancellationToken);
+        return blob.IsSuccessful ? Result<string>.Successful(blob.Data.Sha) : blob.As<string>();
+    }
+
+    /// <summary>GitHub deletes a file whose sha is null, and refuses to delete one that does not exist.</summary>
+    private static object Deletion(string path) => new { path, mode = NormalFile, type = "blob", sha = (string)null };
+
+    /// <summary>Puts one commit on top of the branch. IsOutdated tells that someone else has moved it since it was read.</summary>
+    private async Task<(Result<PublishedCommit> Result, bool IsOutdated)> CommitAsync(GitHubRepository repository, Branch branch,
+        List<object> changes, string message, CancellationToken cancellationToken)
+    {
+        var git = $"repos/{repository.FullName}/git";
+        var tree = await SendAsync<ShaResponse>(HttpMethod.Post, $"{git}/trees", new { base_tree = branch.Tree, tree = changes }, cancellationToken);
+        if (tree.IsNotSuccessful)
+            return (tree.As<PublishedCommit>(), false);
 
         var commit = await SendAsync<ShaResponse>(HttpMethod.Post, $"{git}/commits",
-            new { message, tree = newTree.Data.Sha, parents = new[] { head.Data } }, cancellationToken);
+            new { message, tree = tree.Data.Sha, parents = new[] { branch.Commit } }, cancellationToken);
         if (commit.IsNotSuccessful)
             return (commit.As<PublishedCommit>(), false);
 
@@ -169,8 +227,8 @@ public partial class GitHubService(HttpClient http, IGitHubAuthService auth, Git
             return (Result<PublishedCommit>.Successful(new PublishedCommit(commit.Data.Sha, true)), false);
 
         // Also refused for other reasons, such as a rule that protects the branch. Those have not moved the branch.
-        var newHead = await GetHeadAsync(repository, cancellationToken);
-        return (update.As<PublishedCommit>(), newHead.IsSuccessful && newHead.Data != head.Data);
+        var newHead = await GetHeadAsync(repository.FullName, repository.DefaultBranch, cancellationToken);
+        return (update.As<PublishedCommit>(), newHead.IsSuccessful && newHead.Data != branch.Commit);
     }
 
     public async Task<Result<Deployment>> WaitForDeploymentAsync(GitHubRepository repository, PublishedCommit commit,
@@ -232,11 +290,11 @@ public partial class GitHubService(HttpClient http, IGitHubAuthService auth, Git
         return pages.IsSuccessful ? Result<string>.Successful(pages.Data.HtmlUrl) : pages.As<string>();
     }
 
-    /// <summary>The newest commit of the default branch.</summary>
-    private async Task<Result<string>> GetHeadAsync(GitHubRepository repository, CancellationToken cancellationToken)
+    /// <summary>The newest commit of the branch.</summary>
+    private async Task<Result<string>> GetHeadAsync(string repository, string branch, CancellationToken cancellationToken)
     {
         var result = await SendAsync<RefResponse>(HttpMethod.Get,
-            $"repos/{repository.FullName}/git/ref/heads/{Escape(repository.DefaultBranch)}", null, cancellationToken);
+            $"repos/{repository}/git/ref/heads/{Escape(branch)}", null, cancellationToken);
         return result.IsSuccessful ? Result<string>.Successful(result.Data.Object.Sha) : result.As<string>();
     }
 
@@ -274,7 +332,7 @@ public partial class GitHubService(HttpClient http, IGitHubAuthService auth, Git
     }
 
     /// <summary>The name that git gives to a file with this content.</summary>
-    private static string BlobSha(byte[] content) =>
+    internal static string BlobSha(byte[] content) =>
         Convert.ToHexStringLower(SHA1.HashData([.. Encoding.ASCII.GetBytes($"blob {content.Length}\0"), .. content]));
 
     private static string Escape(string branch) => string.Join('/', branch.Split('/').Select(Uri.EscapeDataString));
@@ -285,8 +343,15 @@ public partial class GitHubService(HttpClient http, IGitHubAuthService auth, Git
     private record ShaResponse(string Sha);
     private record RefResponse(ShaResponse Object);
     private record CommitResponse(string Sha, ShaResponse Tree, List<ShaResponse> Parents);
-    private record TreeResponse(List<TreeEntry> Tree);
-    private record TreeEntry(string Path, string Type, string Sha);
+    private record TreeResponse(List<TreeEntry> Tree, bool Truncated);
+    private record TreeEntry(string Path, string Mode, string Type, string Sha);
+    private record BlobResponse(string Content);
+    private record HistoryEntry(string Sha, CommitMessage Commit);
+    private record CommitMessage(string Message);
+
+    /// <summary>A commit with its files by path. IsTruncated tells that GitHub left some out, because there are too many.</summary>
+    private record Branch(string Commit, string Tree, bool IsFirstCommit, bool IsTruncated, Dictionary<string, TreeEntry> Files);
+
     private record RunsResponse(List<Run> WorkflowRuns);
     private record Run(string Path, string Status, string Conclusion, string HtmlUrl);
     private record PagesResponse(string HtmlUrl, string BuildType, PagesSource Source);

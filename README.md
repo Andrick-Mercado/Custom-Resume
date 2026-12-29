@@ -15,7 +15,7 @@ Check out the live demo: [Custom Resume Demo](https://andrick-mercado.github.io/
 - **Responsive Design with MudBlazor:** Implements a responsive design using [MudBlazor](https://mudblazor.com/), ensuring a seamless experience on various devices, from desktops to mobile phones.
 - **Prerendering with react-snap:** Enhances performance by prerendering the application using [react-snap](https://github.com/stereobooster/react-snap).
 - **Desktop Editor:** The Windows app shows the site next to forms for its text, pictures, menu pages, cards and theme. Every edit shows on the site at once, is saved on your computer and can be undone.
-- **Publishing to GitHub:** The app creates a repository in your account, uploads the site and turns on GitHub Pages.
+- **Publishing to GitHub:** The app creates a repository in your account, uploads the site and turns on GitHub Pages. It can open a published site again on any computer, and update its code to the newest version.
 - **Dark Mode without a Flash:** Follows the operating system until the visitor picks a theme, and remembers that choice in the browser. The right theme is there from the first frame, before the app has loaded. Set `enableDarkMode` to `false` in `websiteData.json` for a site that is always light.
 
 ## Make your own site
@@ -30,6 +30,10 @@ You need Windows and a free [GitHub account](https://github.com/signup).
 A repository named `<your user name>.github.io` puts the site at `https://<your user name>.github.io/`. Any other name puts it at `https://<your user name>.github.io/<name>/`.
 
 To change the site later, edit it in the app and publish again. The app remembers the repository. It changes only the site's content and its own pictures, so other changes that you make on GitHub stay.
+
+To edit a site from another computer, or another one of your sites, sign in, choose its repository under **Publish to** and then **Open in the editor**. The app has one site open at a time. If the repository has content that the app does not know, for example from your other computer, it asks before it replaces anything.
+
+A site keeps the code it was made with. To give it the newest features and fixes, choose its repository and then **Look for an update**. The update keeps your content and the files that only you changed, and lists the files that it would replace. GitHub tests the updated site first, and your site stays as it was if a test fails.
 
 The app keeps the sign-in encrypted on your computer. **Sign out** forgets it there, and [your GitHub settings](https://github.com/settings/applications) take the app's access away.
 

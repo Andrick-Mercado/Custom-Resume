@@ -16,6 +16,22 @@ public record SiteFile(string Path, byte[] Content);
 /// <summary><paramref name="HasChanges"/> is false when the repository already had these exact files.</summary>
 public record PublishedCommit(string Sha, bool HasChanges);
 
+/// <summary>What is on GitHub now.</summary>
+/// <param name="DataSha">Git's name for this version of the site data.</param>
+/// <param name="WebsiteData">The content of <c>websiteData.json</c>.</param>
+/// <param name="Files">Git's names for the site's files, by their path relative to the wwwroot folder.</param>
+public record PublishedSite(string DataSha, string WebsiteData, IReadOnlyDictionary<string, string> Files);
+
+/// <summary>What it takes to bring the code of a site to the newest template.</summary>
+/// <param name="TemplateCommit">The version of the template that the site will have.</param>
+/// <param name="SiteCommit">The version of the site that was looked at. The update applies only to this one.</param>
+/// <param name="Changes">Empty when the site is up to date.</param>
+/// <param name="Replaced">The files that the user changed too. The update replaces them with the template's.</param>
+public record CodeUpdate(string TemplateCommit, string SiteCommit, IReadOnlyList<CodeChange> Changes, IReadOnlyList<string> Replaced);
+
+/// <summary>A file of the repository to take from the template, or to delete when <paramref name="Sha"/> is null.</summary>
+public record CodeChange(string Path, string Mode, string Sha);
+
 public enum DeploymentState
 {
     Waiting,

@@ -58,6 +58,72 @@ public partial class SiteDraft : ISiteDraft
         _redo.Clear();
     });
 
+    public async Task<Result<bool>> OpenAsync(string websiteData, Func<string, Task<Result<byte[]>>> loadPicture)
+    {
+        WebsiteDatabaseData data;
+        try
+        {
+            data = Parse(websiteData);
+        }
+        catch (JsonException ex)
+        {
+            _logger.LogError(ex, "The published site could not be read");
+            return Result<bool>.NotSuccessful(["The app cannot read the content of this site. It may come from a newer version of the app, so try the latest one."]);
+        }
+
+        var names = new Dictionary<string, string>();
+        foreach (var path in UsedPictures(data))
+        {
+            var picture = await loadPicture(path);
+            if (picture.IsNotSuccessful) return picture.As<bool>();
+            if (picture.Data is null) continue;
+
+            var saved = await SavePictureAsync(path, picture.Data);
+            // Not a picture, or too large for the app. The site keeps it, and only the preview goes without.
+            if (saved.IsNotSuccessful) _logger.LogWarning("{Path} is not shown: {Errors}", path, string.Join(" ", saved.Errors));
+            else names[path] = saved.Data;
+        }
+
+        data.WebsiteData.MainPage.ImageRoute = NameOf(data.WebsiteData.MainPage.ImageRoute);
+        foreach (var card in data.WebsiteData.OtherPages.SelectMany(page => page.Cards)) card.ImageUrl = NameOf(card.ImageUrl);
+
+        return await ChangeAsync(data.Serialize, _ =>
+        {
+            _undo.Clear();
+            _redo.Clear();
+        });
+
+        string NameOf(string path) => path is null ? null : names.GetValueOrDefault(path, path);
+    }
+
+    private async Task<Result<string>> SavePictureAsync(string path, byte[] content)
+    {
+        if (IsAddedByApp(path, content) is false) return await AddImageAsync(path, new MemoryStream(content));
+
+        try
+        {
+            var file = Path.Combine(_folder, path);
+            if (File.Exists(file) is false) await WriteAsync(file, content);
+            return Result<string>.Successful(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return Result<string>.NotSuccessful([ex.Message]);
+        }
+    }
+
+    /// <summary>True for a name that <see cref="AddImageAsync"/> gives to this content.</summary>
+    public static bool IsAddedByApp(string path, byte[] content) =>
+        AddedImage().IsMatch(path) && Path.GetFileNameWithoutExtension(path).EndsWith("-" + HashOf(content), StringComparison.Ordinal);
+
+    private static string HashOf(ReadOnlySpan<byte> image) => Convert.ToHexStringLower(SHA256.HashData(image))[..8];
+
+    private static IEnumerable<string> UsedPictures(WebsiteDatabaseData data) =>
+        data.WebsiteData.OtherPages.SelectMany(page => page.Cards).Select(card => card.ImageUrl)
+            .Append(data.WebsiteData.MainPage.ImageRoute)
+            .Where(path => path is not null && AddedImage().IsMatch(path))
+            .Distinct();
+
     public Task<Result<bool>> UndoAsync() => StepAsync(_undo, _redo);
 
     public Task<Result<bool>> RedoAsync() => StepAsync(_redo, _undo);
@@ -115,8 +181,7 @@ public partial class SiteDraft : ISiteDraft
         var name = NotAllowedInName().Replace(Path.GetFileNameWithoutExtension(fileName).ToLowerInvariant(), "-").Trim('-');
         if (name.Length > 40) name = name[..40].TrimEnd('-');
         if (name.Length == 0) name = "image";
-        var hash = Convert.ToHexStringLower(SHA256.HashData(image.Span))[..8];
-        var path = $"{ImagesFolder}/{name}-{hash}{extension}";
+        var path = $"{ImagesFolder}/{name}-{HashOf(image.Span)}{extension}";
 
         try
         {
@@ -135,14 +200,8 @@ public partial class SiteDraft : ISiteDraft
     public async Task<DraftFiles> GetFilesAsync()
     {
         var json = await GetJsonAsync();
-        var data = Parse(json);
-        var used = data.WebsiteData.OtherPages.SelectMany(page => page.Cards).Select(card => card.ImageUrl)
-            .Append(data.WebsiteData.MainPage.ImageRoute)
-            .Where(path => path is not null && AddedImage().IsMatch(path))
-            .Distinct();
-
         var images = new Dictionary<string, byte[]>();
-        foreach (var path in used)
+        foreach (var path in UsedPictures(Parse(json)))
         {
             var file = Path.Combine(_folder, path);
             if (File.Exists(file)) images[path] = await File.ReadAllBytesAsync(file);

@@ -39,6 +39,14 @@ public interface ISiteDraft
     /// </summary>
     Task<Result<string>> AddImageAsync(string fileName, Stream content);
 
+    /// <summary>
+    /// Puts a published site in the place of the draft. The old content is gone, and so are the undo steps, so that undo
+    /// cannot mix two sites. A picture that the user put in the site by hand gets a name of the app's own.
+    /// </summary>
+    /// <param name="websiteData">The content of <c>websiteData.json</c>.</param>
+    /// <param name="loadPicture">Gives the picture at a path on the site, or null when the site has none there.</param>
+    Task<Result<bool>> OpenAsync(string websiteData, Func<string, Task<Result<byte[]>>> loadPicture);
+
     /// <summary>The site data and the added pictures it uses, as they should be published.</summary>
     Task<DraftFiles> GetFilesAsync();
 }
