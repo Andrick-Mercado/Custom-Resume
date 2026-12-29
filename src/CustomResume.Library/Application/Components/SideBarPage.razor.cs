@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Components;
 
 namespace CustomResume.Library.Application.Components;
 
-public partial class SideBarPage
+public partial class SideBarPage : IDisposable
 {
     [Inject] private IWebsiteRepo WebsiteRepo { get; set; } = default!;
 
@@ -15,8 +15,16 @@ public partial class SideBarPage
 
     protected override async Task OnInitializedAsync()
     {
-        if (hasLoaded) return;
+        WebsiteRepo.Changed += OnSiteChanged;
+        await LoadAsync();
+    }
 
+    private void OnSiteChanged() => _ = InvokeAsync(LoadAsync);
+
+    public void Dispose() => WebsiteRepo.Changed -= OnSiteChanged;
+
+    private async Task LoadAsync()
+    {
         websiteData = await WebsiteRepo.GetWebsiteData();
         hasLoaded = websiteData is not null;
         sortedOtherPages = websiteData?.OtherPages?.OrderBy(x => x.SortOrder);

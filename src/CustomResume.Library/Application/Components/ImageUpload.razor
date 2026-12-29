@@ -1,0 +1,50 @@
+@* Saves a picture in the draft. Only the desktop app can use this. *@
+@using CustomResume.Library.Infrastructure.Drafts
+@using Microsoft.Extensions.Logging
+@inject ISiteDraft Draft
+@inject ISnackbar Snackbar
+@inject ILogger<ImageUpload> Logger
+
+<MudFileUpload T="IBrowserFile" Accept=".png, .jpg, .jpeg" FilesChanged="UploadAsync">
+    <CustomContent>
+        <MudButton Variant="Variant.Filled"
+                   Color="Color.Primary"
+                   StartIcon="@Icons.Material.Filled.Image"
+                   OnClick="@context.OpenFilePickerAsync">
+            Upload Single Image
+        </MudButton>
+    </CustomContent>
+</MudFileUpload>
+
+@code {
+    /// <summary>Called with the picture's path on the site, ready for <c>ImageRoute</c> or <c>ImageUrl</c>.</summary>
+    [Parameter] public EventCallback<string> OnUploaded { get; set; }
+
+    private async Task UploadAsync(IBrowserFile file)
+    {
+        if (file is null) return;
+
+        string path;
+        try
+        {
+            await using var stream = file.OpenReadStream(Math.Max(file.Size, 1));
+            var result = await Draft.AddImageAsync(file.Name, stream);
+            if (result.IsNotSuccessful)
+            {
+                Snackbar.Add(string.Join(" ", result.Errors), Severity.Error);
+                return;
+            }
+
+            path = result.Data;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Could not read the chosen image");
+            Snackbar.Add("The image could not be read. Please try again.", Severity.Error);
+            return;
+        }
+
+        Snackbar.Add($"File '{file.Name}' uploaded successfully", Severity.Success);
+        await OnUploaded.InvokeAsync(path);
+    }
+}

@@ -5,10 +5,10 @@
              x:Class="CustomResume.Maui.MainPage"
              BackgroundColor="{DynamicResource PageBackgroundColor}">
 
-    <BlazorWebView x:Name="blazorWebView" HostPage="wwwroot/index.html">
-        <BlazorWebView.RootComponents>
+    <local:DraftWebView x:Name="blazorWebView" HostPage="wwwroot/index.html">
+        <local:DraftWebView.RootComponents>
             <RootComponent Selector="#app" ComponentType="{x:Type local:Components.Routes}" />
-        </BlazorWebView.RootComponents>
-    </BlazorWebView>
+        </local:DraftWebView.RootComponents>
+    </local:DraftWebView>
 
 </ContentPage>
