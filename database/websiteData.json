@@ -1,7 +1,7 @@
 {
   "configurations": {
     "websiteTheme": "Green",
-    "enableDarkMode": false
+    "enableDarkMode": true
   },
   "personalInformation": {
     "person": {
