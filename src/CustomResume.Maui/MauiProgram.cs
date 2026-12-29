@@ -19,6 +19,7 @@ namespace CustomResume.Maui
             builder.Services.AddMauiBlazorWebView();
             builder.Services.AddMudServices();
             builder.Services.AddCustomResumeMauiServices();
+            builder.Services.AddDesktopTheme();
 
             builder.Logging.SetMinimumLevel(LogLevel.Information);
 #if DEBUG

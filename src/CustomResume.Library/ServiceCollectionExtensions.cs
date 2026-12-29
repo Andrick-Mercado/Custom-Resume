@@ -1,5 +1,4 @@
-﻿using Blazored.LocalStorage;
-using CustomResume.Library.Infrastructure;
+﻿using CustomResume.Library.Infrastructure;
 using CustomResume.Library.Infrastructure.FileServices;
 using CustomResume.Library.Infrastructure.Repo;
 using Microsoft.Extensions.DependencyInjection;
@@ -17,7 +16,6 @@ public static class ServiceCollectionExtensions
         services.AddSingleton(new AppInfoRouter(AppInfoRouterType.Maui));
 
         services.AddSingleton(typeof(IDirectoryService<>), typeof(DirectoryService<>));
-        services.AddBlazoredLocalStorage();
         return services;
     }
 
@@ -32,7 +30,6 @@ public static class ServiceCollectionExtensions
 
         services.AddSingleton(new AppInfoRouter(AppInfoRouterType.Blazor));
 
-        services.AddBlazoredLocalStorageAsSingleton();
         return services;
     }
 }

@@ -14,7 +14,7 @@ Check out the live demo: [Custom Resume Demo](https://andrick-mercado.github.io/
 - **Blazor WebAssembly:** Utilizes the power of .NET 10 Blazor WASM for a smooth and responsive single-page application.
 - **Responsive Design with MudBlazor:** Implements a responsive design using [MudBlazor](https://mudblazor.com/), ensuring a seamless experience on various devices, from desktops to mobile phones.
 - **Prerendering with react-snap:** Enhances performance by prerendering the application using [react-snap](https://github.com/stereobooster/react-snap).
-- **Dark Mode with Persistent State:** Introduces a dark mode with a persistent state that is saved on the user's web browser using [Blazored.LocalStorage](https://github.com/Blazored/LocalStorage).
+- **Dark Mode without a Flash:** Follows the operating system until the visitor picks a theme, and remembers that choice in the browser. The right theme is there from the first frame, before the app has loaded. Set `enableDarkMode` to `false` in `websiteData.json` for a site that is always light.
 
 ## Build and release
 

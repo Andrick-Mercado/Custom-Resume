@@ -1,6 +1,7 @@
 ﻿using CustomResume.Library.Domain;
 using CustomResume.Library.Infrastructure;
 using Microsoft.AspNetCore.Components;
+using Microsoft.JSInterop;
 using MudBlazor;
 
 namespace CustomResume.Library.Application.Components;
@@ -9,16 +10,24 @@ public partial class MainLayoutPage
 {
     protected override async Task OnInitializedAsync()
     {
-        _preferences = await ProfileService.GetPreferences();
-        _isDarkCurrentTheme = _preferences.DarkMode;
-
         _websiteDatabaseData = await WebsiteRepo.GetWebsiteData();
         _configurations = await WebsiteRepo.GetConfigurations();
         _personalInformation = await WebsiteRepo.GetPersonalInformation();
         _mainPage = _websiteDatabaseData.MainPage;
+        _isDarkCurrentTheme = await ProfileService.IsDarkModeAsync(_configurations.EnableDarkMode);
 
         _hasLoaded = true;
         StateHasChanged();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // From here on the theme provider sets the colours. Left in place, the class would keep the page dark.
+        if (_hasLoaded && _hasReleasedPreloadTheme is false)
+        {
+            _hasReleasedPreloadTheme = true;
+            await JsRuntime.InvokeVoidAsync("siteTheme.release");
+        }
     }
 
     private void DrawerToggle()
@@ -26,21 +35,25 @@ public partial class MainLayoutPage
         _drawerOpen = !_drawerOpen;
     }
 
-    private async Task ChangeThemeAsync()
+    private async Task ChangeThemeAsync(bool isDark)
     {
-        _isDarkCurrentTheme = await ProfileService.ToggleDarkMode();
-        StateHasChanged();
+        _isDarkCurrentTheme = isDark;
+        await ProfileService.SetDarkModeAsync(isDark);
     }
 
     #region Private fields
 
     private MudTheme _currentTheme => ThemeManager.GetMudTheme(_configurations?.WebsiteTheme ?? WebsiteTheme.Blue);
+    private MudTheme _preloadDarkTheme => ThemeManager.GetPreloadDarkTheme(_configurations.WebsiteTheme);
+    // Only the pages that react-snap captures need the second set of colours.
+    private bool _isPrerendering => JsRuntime is IJSInProcessRuntime browser
+                                    && browser.GetValue<string>("navigator.userAgent").Contains("ReactSnap");
     private bool _hasLoaded;
+    private bool _hasReleasedPreloadTheme;
     private WebsiteData _websiteDatabaseData;
     private PersonalInformation _personalInformation;
     private Configurations _configurations;
     private MainPage _mainPage;
-    private Preferences _preferences = new();
     private bool _isDarkCurrentTheme = false;
     private bool _drawerOpen = true;
 
@@ -58,6 +71,7 @@ public partial class MainLayoutPage
 
     [Inject] public IProfileService ProfileService { get; set; } = default!;
     [Inject] private IWebsiteRepo WebsiteRepo { get; set; } = default!;
+    [Inject] private IJSRuntime JsRuntime { get; set; } = default!;
 
     #endregion
 }

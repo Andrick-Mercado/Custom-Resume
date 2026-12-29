@@ -1,33 +1,16 @@
 ﻿@using CustomResumeBlazor.Domain.Mappers
 @inherits LayoutComponentBase
 
-@if (_hasLoaded is false)
+@* Nothing is rendered before the theme is known, because it would be in the wrong one. *@
+@if (_hasLoaded)
 {
-    <MudLayout>
-        <MudAppBar Elevation="0">
-            <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start" OnClick="@((e) => DrawerToggle())"/>
-            <MudText Typo="Typo.h6" Class="ml-4">Loading...</MudText>
-            <MudIconButton Icon="@Icons.Material.Filled.IncompleteCircle" Color="Color.Inherit"/>
-            <MudIconButton Icon="@Icons.Material.Filled.IncompleteCircle" Color="Color.Inherit"/>
-            <MudSpacer/>
-        </MudAppBar>
+    @* Ahead of the layout, so that a prerendered page is never painted without its colours. *@
+    <MudThemeProvider @bind-IsDarkMode="@_isDarkCurrentTheme" Theme="@_currentTheme" ObserveSystemDarkModeChange="false"/>
+    @if (_isPrerendering && _configurations.EnableDarkMode)
+    {
+        <MudThemeProvider Theme="@_preloadDarkTheme" IsDarkMode="true" ObserveSystemDarkModeChange="false" DefaultScrollbar="true"/>
+    }
 
-        <MudDrawer @bind-Open="_drawerOpen" Variant="@DrawerVariant.Responsive">
-            <MudDrawerHeader>
-                <MudText Typo="Typo.h6">Loading</MudText>
-            </MudDrawerHeader>
-            <SideBarPage/>
-        </MudDrawer>
-
-        <MudMainContent>
-            <MudContainer MaxWidth="MaxWidth.Large" Class="pt-10">
-                @Body
-            </MudContainer>
-        </MudMainContent>
-    </MudLayout>
-}
-else
-{
     <MudLayout>
 
         <MudAppBar Elevation="0">
@@ -54,9 +37,18 @@ else
             <MudSpacer/>
             @if (_configurations?.EnableDarkMode ?? false)
             {
-                <MudToggleIconButton Toggled="@_isDarkCurrentTheme" ToggledChanged="ChangeThemeAsync"
-                                     Icon="@Icons.Material.Filled.DarkMode" Color="@Color.Inherit" title="@(_isDarkCurrentTheme ? "DarkMode" : "LightMode")"
-                                     ToggledIcon="@Icons.Material.Filled.LightMode" ToggledColor="@Color.Inherit"/>
+                <MudToggleIconButton Class="@(_isPrerendering ? "mud-preload-dark-hidden" : null)"
+                                     Toggled="@_isDarkCurrentTheme" ToggledChanged="ChangeThemeAsync"
+                                     Icon="@Icons.Material.Filled.DarkMode" Color="@Color.Inherit"
+                                     ToggledIcon="@Icons.Material.Filled.LightMode" ToggledColor="@Color.Inherit"
+                                     aria-label="Dark theme" title="@(_isDarkCurrentTheme ? "Switch to light theme" : "Switch to dark theme")"/>
+                @* Prerendered pages are captured in the light theme. This one takes the button's place while they are shown dark. *@
+                @if (_isPrerendering)
+                {
+                    <MudToggleIconButton Class="mud-preload-dark-only" Toggled="true"
+                                         ToggledIcon="@Icons.Material.Filled.LightMode" ToggledColor="@Color.Inherit"
+                                         aria-label="Dark theme" title="Switch to light theme"/>
+                }
             }
         </MudAppBar>
 
@@ -73,9 +65,7 @@ else
             </MudContainer>
         </MudMainContent>
     </MudLayout>
+
+    <MudDialogProvider/>
+    <MudSnackbarProvider/>
 }
-
-
-<MudThemeProvider @bind-IsDarkMode="@_isDarkCurrentTheme" Theme="@_currentTheme"/>
-<MudDialogProvider/>
-<MudSnackbarProvider/>

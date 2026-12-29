@@ -37,7 +37,7 @@ public class DesktopDatabaseService : IDatabaseService
         Configurations = new Configurations
         {
             WebsiteTheme = WebsiteTheme.Green,
-            EnableDarkMode = false
+            EnableDarkMode = true
         },
         PersonalInformation = new PersonalInformation
         {
