@@ -1,0 +1,12 @@
+{
+  "name": "custom-resume-e2e",
+  "private": true,
+  "description": "End-to-end tests for the published, prerendered site",
+  "scripts": {
+    "test": "playwright test --trace off",
+    "serve": "node server.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0"
+  }
+}

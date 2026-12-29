@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<TargetFramework>net8.0</TargetFramework>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<OutputType>Exe</OutputType>
+		<IsPackable>false</IsPackable>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+		<PackageReference Include="xunit.v3" Version="4.0.4" />
+		<PackageReference Include="xunit.runner.visualstudio" Version="4.0.2" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<Using Include="Xunit" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\..\src\CustomResume.Library\CustomResume.Library.csproj" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<None Include="..\..\src\CustomResume.Blazor\wwwroot\database\websiteData.json" Link="websiteData.json" CopyToOutputDirectory="PreserveNewest" />
+	</ItemGroup>
+
+</Project>

@@ -10,7 +10,10 @@
 		<EnableDefaultCssItems>false</EnableDefaultCssItems>
 
 		<!-- Windows Specific Settings -->
-		<WindowsPackageType>MSIX</WindowsPackageType>
+		<!-- Runs from a plain folder with no installer or certificate. Set to MSIX for a signed package. -->
+		<WindowsPackageType>None</WindowsPackageType>
+		<WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+		<SelfContained>true</SelfContained>
 		<Platforms>AnyCPU;x86;x64;arm64</Platforms>
 
 		<!-- Display name -->

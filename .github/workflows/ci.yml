@@ -1,0 +1,116 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [ main ]
+  # deploy.yml runs these same jobs and publishes only if they pass.
+  workflow_call:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and Unit Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'global.json') }}
+          restore-keys: |
+            nuget-${{ runner.os }}-
+
+      - name: Install WebAssembly build tools
+        run: dotnet workload install wasm-tools
+
+      - name: Run unit tests
+        run: dotnet test tests/CustomResume.Library.Tests -c Release --nologo
+
+      - name: Publish
+        run: dotnet publish src/CustomResume.Blazor/CustomResume.Blazor.csproj -c Release -o prerender/output --nologo
+
+      - name: Upload publish artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: published-site
+          path: prerender/output
+          retention-days: 1
+
+  ui-tests:
+    name: UI Tests
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Download publish artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: published-site
+          path: prerender/output
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tests/e2e/package-lock.json
+
+      - name: Prerender Blazor client
+        working-directory: prerender
+        env:
+          # Chrome stable, preinstalled on GitHub's Ubuntu runners.
+          PUPPETEER_SKIP_CHROMIUM_DOWNLOAD: 1
+          PUPPETEER_EXECUTABLE_PATH: /usr/bin/google-chrome
+        run: npx --yes react-snap@1.23.0
+
+      - name: Set the base path
+        working-directory: prerender
+        env:
+          # Set this repository variable to "/" when the site has its own domain.
+          SITE_BASE_PATH: ${{ vars.SITE_BASE_PATH }}
+        run: node finish-site.mjs
+
+      - name: Install test dependencies
+        working-directory: tests/e2e
+        run: |
+          npm ci
+          # The runner already has the system libraries, so --with-deps is not needed.
+          npx playwright install --only-shell chromium
+
+      - name: Run UI tests
+        working-directory: tests/e2e
+        run: npm test
+
+      # The deploy publishes these exact files, so only a tested site is ever uploaded.
+      - name: Upload tested site
+        uses: actions/upload-artifact@v7
+        with:
+          name: prerendered-site
+          path: prerender/output/wwwroot
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Upload failure screenshots
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-test-results
+          path: tests/e2e/test-results
+          if-no-files-found: ignore
+          retention-days: 7

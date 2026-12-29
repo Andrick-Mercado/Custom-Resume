@@ -1,0 +1,67 @@
+name: MAUI
+
+on:
+  pull_request:
+    branches: [ main ]
+  # release.yml runs this same job and releases the zip it uploads.
+  workflow_call:
+    inputs:
+      version:
+        description: Version to build, such as 1.2.3. The project's own version when empty.
+        type: string
+        default: ''
+
+concurrency:
+  group: maui-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows App
+    # Sites created from this repository only need the web workflows.
+    if: github.repository == 'Andrick-Mercado/Custom-Resume'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Install MAUI workload
+        run: dotnet workload install maui-windows
+
+      # Unpackaged and unsigned, so there is no certificate to renew. To ship a signed MSIX instead, set
+      # WindowsPackageType to MSIX in the project file and pass the certificate here.
+      - name: Publish
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          $version = if ($env:VERSION) { @("-p:ApplicationDisplayVersion=$env:VERSION", "-p:ApplicationVersion=$env:GITHUB_RUN_NUMBER") } else { @() }
+          dotnet publish src/CustomResume.Maui/CustomResume.Maui.csproj -c Release -o publish --nologo @version
+
+      # A build can succeed and still crash on start, for example over a missing service or runtime file.
+      - name: Start the app
+        run: ./tests/maui/start-app.ps1 -Exe publish/CustomResume.Maui.exe -Screenshot screenshot.png
+
+      - name: Upload screenshot
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: maui-screenshot
+          path: screenshot.png
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload app
+        uses: actions/upload-artifact@v7
+        with:
+          name: maui-windows
+          path: publish
+          if-no-files-found: error
+          retention-days: 7
