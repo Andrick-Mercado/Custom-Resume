@@ -1,8 +1,8 @@
 name: MAUI CD
 
+# Manual only for now: on every push it would fail, because tag v0.0.1 already exists.
 on:
-  push:
-    branches: [ main ]
+  workflow_dispatch:
 
 permissions:
   contents: write
