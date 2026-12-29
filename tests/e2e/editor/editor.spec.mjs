@@ -219,3 +219,66 @@ test('the editor can be closed and opened', async () => {
   await bar.getByRole('button', { name: 'Edit the site' }).click();
   await expect(editor).toBeInViewport();
 });
+
+async function signIn(page) {
+  await tab('Publish').click();
+  await button('Sign in with GitHub').click();
+  await expect(editor.getByTestId('code')).toHaveText(/^[0-9A-F]{4}-[0-9A-F]{4}$/);
+  const opened = page.waitForEvent('popup');
+  await editor.getByRole('link', { name: 'Open GitHub' }).click();
+  await (await opened).close();
+  await expect(editor.getByText('Signed in to GitHub as me')).toBeVisible();
+}
+
+test('a new site is published, and then updated', async ({ page }) => {
+  await signIn(page);
+  await expect(field('Name of the new repository'), 'me.github.io is taken').toHaveValue('my-site');
+  await expect(editor.getByText('https://me.github.io/my-site/')).toBeVisible();
+  await button('Publish').click();
+  await expect(editor.getByRole('list', { name: 'Progress' }).getByRole('listitem')).toHaveCount(4);
+
+  // Publishing goes on behind the other forms.
+  await expect(button('Stop waiting')).toBeVisible();
+  await tab('Main').click();
+  await fill('Title', 'Hello there');
+  await tab('Publish').click();
+  await expect(editor.getByText('Your site is published at')).toBeVisible();
+  await expect(editor.getByRole('link', { name: 'https://me.github.io/my-site/' })).toBeVisible();
+
+  await expect(field('Publish to')).toHaveValue('my-site');
+  await expect(editor.getByText('This replaces the content')).toBeVisible();
+  await button('Publish').click();
+  await expect(button('Stop waiting')).toBeVisible();
+  await expect(editor.getByRole('list', { name: 'Progress' }).getByRole('listitem')).toHaveCount(3);
+  await expect(editor.getByText('Your site is published at')).toBeVisible();
+});
+
+test('a site that cannot be published says why', async ({ page }) => {
+  await signIn(page);
+  await fill('Name of the new repository', 'taken');
+  await button('Publish').click();
+  await expect(editor.getByRole('alert')).toContainText('Name already exists on this account');
+
+  await choose(page, 'Publish to', 'taken');
+  await expect(editor.getByRole('alert')).toHaveCount(0);
+
+  await tab('Main').click();
+  await fill('Title', '');
+  await tab('Publish').click();
+  await expect(button('Publish')).toBeDisabled();
+  await expect(editor.getByRole('status')).toContainText('Enter a title');
+
+  await button('Sign out').click();
+  await expect(button('Sign in with GitHub')).toBeVisible();
+});
+
+test('a sign-in can be cancelled, and its code copied', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await tab('Publish').click();
+  await button('Sign in with GitHub').click();
+  await button('Copy the code').click();
+  await expect(page.getByText('Copied')).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(await editor.getByTestId('code').textContent());
+  await button('Cancel').click();
+  await expect(button('Sign in with GitHub')).toBeVisible();
+});

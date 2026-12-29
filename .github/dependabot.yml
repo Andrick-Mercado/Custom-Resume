@@ -1,3 +1,4 @@
+# The desktop app removes this file from the sites that it makes, see TemplateOnlyFiles in GitHubOptions.cs.
 version: 2
 updates:
   - package-ecosystem: "nuget"

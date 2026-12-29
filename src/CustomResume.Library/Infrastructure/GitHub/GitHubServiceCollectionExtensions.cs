@@ -5,7 +5,7 @@ namespace CustomResume.Library.Infrastructure.GitHub;
 
 public static class GitHubServiceCollectionExtensions
 {
-    /// <summary>Adds <see cref="IGitHubAuthService"/> and <see cref="IGitHubService"/>. For the desktop app only.</summary>
+    /// <summary>Adds <see cref="IGitHubAuthService"/> and <see cref="IGitHubService"/>. And <see cref="SitePublisher"/>, which uses both. For the desktop app only.</summary>
     public static IServiceCollection AddCustomResumeGitHubServices(this IServiceCollection services)
     {
         services.AddSingleton(new GitHubOptions());
@@ -23,6 +23,7 @@ public static class GitHubServiceCollectionExtensions
             provider.GetRequiredService<IGitHubTokenStore>(), provider.GetRequiredService<GitHubOptions>(), TimeProvider.System));
         services.AddSingleton<IGitHubService>(provider => new GitHubService(http.Value,
             provider.GetRequiredService<IGitHubAuthService>(), provider.GetRequiredService<GitHubOptions>(), TimeProvider.System));
+        services.AddSingleton(provider => ActivatorUtilities.CreateInstance<SitePublisher>(provider, FileSystem.Current.AppDataDirectory));
         return services;
     }
 }

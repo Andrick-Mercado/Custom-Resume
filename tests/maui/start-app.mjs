@@ -1,7 +1,7 @@
 // Starts the published desktop app and checks that its first page renders. The app shows its pages in WebView2,
 // which can be asked what is on screen through the same protocol as Chrome.
 // It also adds a picture to the app's data folder, as the editor does, and checks that the web view can show it,
-// and makes one edit in the editor and undoes it.
+// and makes one edit in the editor and undoes it. Then it asks the real GitHub for a sign-in code, and cancels.
 // Usage: node start-app.mjs <exe> <screenshot.png>
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs/promises';
@@ -134,6 +134,26 @@ try {
     await evaluate(`document.querySelector('.site-editor [aria-label="Undo"]').click()`);
     await until('the undone edit in the preview', () => headingIs(heading));
     console.log('An edit showed in the preview and was undone.');
+
+    // Nobody approves the code, so this ends without an account. It shows that the app's client ID and the device
+    // sign-in work, which cannot be tested without GitHub. The code itself stays out of the log.
+    const click = (selector, text) => until(`"${text}"`, () => evaluate(`(() => {
+      const found = [...document.querySelectorAll('.site-editor ${selector}')].find((one) => one.innerText.trim().toLowerCase() === ${JSON.stringify(text.toLowerCase())});
+      found?.click();
+      return !!found;
+    })()`));
+    await click('[role=tab]', 'Publish');
+    await click('button', 'Sign in with GitHub');
+    const signIn = await until('an answer to the sign-in', () => evaluate(`(() => {
+      const error = document.querySelector('.publish-form [role=alert]')?.innerText;
+      const code = document.querySelector('.publish-form [data-testid=code]')?.innerText;
+      const link = document.querySelector('.publish-form a')?.href;
+      return error ? { error } : code && { hasCode: /^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code), link };
+    })()`));
+    console.log(`Sign-in: ${JSON.stringify(signIn)}`);
+    if (!signIn.hasCode || signIn.link !== 'https://github.com/login/device') throw new Error('GitHub gave no sign-in code.');
+    await click('button', 'Cancel');
+    await until('the end of the sign-in', () => evaluate(`!document.querySelector('.publish-form [data-testid=code]')`));
 
     // The page looks at its own colours on every frame, from before anything is painted.
     await send('Page.enable');

@@ -11,12 +11,13 @@
                 <EditorButton Icon="@Icons.Material.Filled.Close" Label="Close the editor" Click="@(() => OpenChanged.InvokeAsync(false))"/>
             </div>
 
-            <MudTabs ActivePanelIndex="_tab" ActivePanelIndexChanged="ShowTab" MinimumTabWidth="90px" Color="Color.Transparent" SliderColor="Color.Inherit" ActiveTabClass="mud-inherit-text"
+            <MudTabs ActivePanelIndex="_tab" ActivePanelIndexChanged="ShowTab" MinimumTabWidth="70px" Color="Color.Transparent" SliderColor="Color.Inherit" ActiveTabClass="mud-inherit-text"
                      Class="flex-grow-1 d-flex flex-column" Style="min-height:0" TabPanelsClass="flex-grow-1 overflow-y-auto px-4 py-4">
-                <MudTabPanel Text="Main page"><MainPageForm Data="_data" Edit="EditAsync"/></MudTabPanel>
+                <MudTabPanel Text="Main"><MainPageForm Data="_data" Edit="EditAsync"/></MudTabPanel>
                 <MudTabPanel Text="Pages"><PagesForm Data="_data" Edit="EditAsync" Selected="_page" SelectedChanged="ShowPage"/></MudTabPanel>
                 <MudTabPanel Text="Profile"><ProfileForm Data="_data" Edit="EditAsync"/></MudTabPanel>
                 <MudTabPanel Text="Theme"><ThemeForm Data="_data" Edit="EditAsync"/></MudTabPanel>
+                <MudTabPanel Text="Publish"><PublishForm HasProblems="_problems.Count > 0"/></MudTabPanel>
             </MudTabs>
 
             @* Below the forms, so that nothing the user is about to click moves when this appears. *@

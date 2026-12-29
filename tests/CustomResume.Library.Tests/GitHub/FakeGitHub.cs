@@ -16,14 +16,15 @@ internal class FakeGitHub : HttpMessageHandler
     private readonly Dictionary<string, Dictionary<string, string>> _trees = [];
     private readonly Dictionary<string, (string Tree, string Parent, string Message)> _commits = [];
 
-    public FakeGitHub()
+    public FakeGitHub(Dictionary<string, string> files = null)
     {
-        Head = Commit(new Dictionary<string, string> { ["README.md"] = "read me", [DataPath] = "{}", [".github/workflows/deploy.yml"] = "on: push" }, null, "Initial commit");
+        Head = Commit(files ?? new() { ["README.md"] = "read me", [DataPath] = "{}", [".github/workflows/deploy.yml"] = "on: push" }, null, "Initial commit");
     }
 
     public string Head { get; private set; }
     public string ValidToken { get; set; } = "token-1";
     public List<string> Requests { get; } = [];
+    public string LastQuery { get; private set; }
     public List<HttpRequestHeadersSnapshot> Headers { get; } = [];
 
     /// <summary>Answers that are given once, before the usual ones. The key is such as "POST /login/device/code".</summary>
@@ -57,6 +58,7 @@ internal class FakeGitHub : HttpMessageHandler
         var path = request.RequestUri!.AbsolutePath;
         var key = $"{request.Method} {path}";
         Requests.Add(key);
+        LastQuery = request.RequestUri.Query;
         Headers.Add(new(request.Headers.Authorization?.ToString(), request.Headers.TryGetValues("X-GitHub-Api-Version", out var v) ? v.Single() : null));
 
         var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken);
@@ -73,7 +75,8 @@ internal class FakeGitHub : HttpMessageHandler
         return key switch
         {
             $"GET {Repo}/git/ref/heads/main" => Json(new { @ref = "refs/heads/main", @object = new { sha = Head, type = "commit" } }),
-            _ when key.StartsWith($"GET {Repo}/git/commits/") => Json(new { sha = Last(path), tree = new { sha = _commits[Last(path)].Tree } }),
+            _ when key.StartsWith($"GET {Repo}/git/commits/") => Json(new { sha = Last(path), tree = new { sha = _commits[Last(path)].Tree },
+                parents = _commits[Last(path)].Parent is { } parent ? new[] { new { sha = parent } } : [] }),
             _ when key.StartsWith($"GET {Repo}/git/trees/") => Json(new
             {
                 truncated = false,
