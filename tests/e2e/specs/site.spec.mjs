@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { test, expect } from '../fixtures.mjs';
-import { BASE, SITE_ROOT, cardPages, database, fullName, routes } from '../site.mjs';
+import { BASE, SITE_ROOT, cardPages, fullName, routes } from '../site.mjs';
 
 for (const { route, text } of routes) {
   test(`prerendered /${route}`, () => {
@@ -35,21 +35,4 @@ test('an unknown address says so', async ({ page, open }) => {
   const response = await open('nope');
   expect(response.status()).toBe(404);
   await expect(page.getByRole('alert')).toContainText("nothing at this address");
-});
-
-test('the dark mode choice survives a reload', async ({ page, open }) => {
-  // Turned on here, so that the test does not depend on the owner's settings.
-  await page.route('**/database/websiteData.json', (route) => route.fulfill({
-    json: { ...database, configurations: { ...database.configurations, enableDarkMode: true } },
-  }));
-  const background = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--mud-palette-background'));
-
-  await open('');
-  const light = await background();
-  await page.getByTitle('LightMode').click();
-  await expect.poll(background).not.toBe(light);
-  const dark = await background();
-
-  await open('');
-  await expect.poll(background).toBe(dark);
 });

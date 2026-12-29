@@ -5,6 +5,18 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>CustomResume.Maui</title>
     <base href="/" />
+    <!-- Not deferred: it picks the theme before the first paint. -->
+    <script src="_content/CustomResume.Library/theme.js"></script>
+    <style>
+        /* Colours the page, its scrollbars and form fields before MudBlazor's own colours are there. */
+        html {
+            color-scheme: var(--mud-native-html-color-scheme, light);
+        }
+
+        html.mud-preload-dark {
+            color-scheme: dark;
+        }
+    </style>
     <link rel="stylesheet" href="css/app.css" />
     <link rel="stylesheet" href="CustomResume.Maui.styles.css" />
     <link rel="icon" type="image/png" href="favicon.png" />

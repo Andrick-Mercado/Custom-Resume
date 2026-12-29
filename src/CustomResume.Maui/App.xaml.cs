@@ -5,6 +5,7 @@
         public App()
         {
             InitializeComponent();
+            UserAppTheme = DesktopTheme.Saved;
         }
 
         protected override Window CreateWindow(IActivationState activationState) =>

@@ -10,7 +10,7 @@ internal static class DefaultSite
         Configurations = new Configurations
         {
             WebsiteTheme = WebsiteTheme.Green,
-            EnableDarkMode = false
+            EnableDarkMode = true
         },
         PersonalInformation = new PersonalInformation
         {

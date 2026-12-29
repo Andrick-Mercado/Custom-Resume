@@ -4,6 +4,21 @@ namespace CustomResume.Library.Domain;
 
 public static class ThemeManager
 {
+    /// <summary>Class that theme.js puts on the html element while a prerendered page has to look dark.</summary>
+    public const string PreloadDarkClass = "mud-preload-dark";
+
+    /// <summary>
+    /// The same theme, but its colours only apply under <see cref="PreloadDarkClass" />. The prerendered pages carry
+    /// it next to the light colours, so that they can be shown dark before the app has started.
+    /// </summary>
+    public static MudTheme GetPreloadDarkTheme(WebsiteTheme websiteTheme)
+    {
+        var theme = GetMudTheme(websiteTheme);
+        theme.PseudoCss.Scope = $"root.{PreloadDarkClass}";
+
+        return theme;
+    }
+
     public static MudTheme GetMudTheme(WebsiteTheme websiteTheme)
     {
         MudTheme theme = new MudTheme();

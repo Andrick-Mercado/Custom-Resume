@@ -82,6 +82,20 @@ const read = `(() => {
   };
 })()`;
 
+function watchTheme() {
+  window.__seen = [];
+  const sample = () => {
+    if (document.body) {
+      const [r, g, b, alpha] = getComputedStyle(document.body).backgroundColor.match(/[\d.]+/g).map(Number);
+      const dark = alpha === 0 ? getComputedStyle(document.documentElement).colorScheme === 'dark' : (r + g + b) / 3 < 128;
+      const theme = dark ? 'dark' : 'light';
+      if (window.__seen.at(-1) !== theme) window.__seen.push(theme);
+    }
+    requestAnimationFrame(sample);
+  };
+  requestAnimationFrame(sample);
+}
+
 try {
   const target = await until('the web view', async () =>
     (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((one) => one.type === 'page'));
@@ -101,6 +115,25 @@ try {
     const { result } = await send('Runtime.evaluate', { expression: showPictures, returnByValue: true, awaitPromise: true });
     console.log(`Pictures: ${JSON.stringify(result.value)}`);
     if (!result.value.every((one) => one.shown)) throw new Error('A picture does not show in the app.');
+
+    // The page looks at its own colours on every frame, from before anything is painted.
+    await send('Page.enable');
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: `(${watchTheme})()` });
+    const evaluate = async (expression) => (await send('Runtime.evaluate', { expression, returnByValue: true })).result.value;
+    const button = `document.querySelector('[aria-label="Dark theme"]')`;
+    for (const theme of ['first', 'dark', 'light', 'dark']) {
+      if (theme !== 'first') {
+        await evaluate(`${button}.title.includes('${theme}') && ${button}.click()`);
+        await until(`the ${theme} theme`, () => evaluate(`!${button}.title.includes('${theme}')`));
+      }
+      await evaluate('window.__old = true');
+      await send('Page.reload');
+      await until('the page after a reload', () => evaluate(`!window.__old && !!${button}`));
+      await sleep(500);
+      const seen = await evaluate('window.__seen');
+      console.log(`Themes on screen after choosing ${theme}: ${seen}`);
+      if (seen.length !== 1 || theme !== 'first' && seen[0] !== theme) throw new Error(`The theme flashed: ${seen}`);
+    }
   } finally {
     const { data } = await send('Page.captureScreenshot');
     await fs.writeFile(screenshot, Buffer.from(data, 'base64'));

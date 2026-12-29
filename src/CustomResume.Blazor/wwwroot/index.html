@@ -6,6 +6,24 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <title>CustomResumeBlazor</title>
     <base href="/" />
+    <!-- Not deferred: it picks the theme before the first paint. -->
+    <script src="_content/CustomResume.Library/theme.js"></script>
+    <style>
+        /* Colours the page, its scrollbars and form fields before MudBlazor's own colours are there. */
+        html {
+            color-scheme: var(--mud-native-html-color-scheme, light);
+        }
+
+        html.mud-preload-dark {
+            color-scheme: dark;
+        }
+
+        /* Swaps the theme button of the prerendered page, see MainLayoutPage. */
+        html:not(.mud-preload-dark) .mud-preload-dark-only,
+        html.mud-preload-dark .mud-preload-dark-hidden {
+            display: none;
+        }
+    </style>
     <script type="importmap"></script>
     <link href="https://fonts.googleapis.com/css?family=Roboto:300,400,500,700&display=swap" rel="stylesheet" />
     <link href="_content/MudBlazor/MudBlazor.min.css" rel="stylesheet" />
