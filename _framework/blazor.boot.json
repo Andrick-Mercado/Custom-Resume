@@ -1,7 +1,7 @@
 {
   "mainAssemblyName": "CustomResume.Blazor",
   "resources": {
-    "hash": "sha256-jRaxVqGwkLxVy+TILZyRh9M8gG0Xp1xoydKSoiNiMFg=",
+    "hash": "sha256-y9KNMrYgkljyYr0mGA3Ia+eB5fSIEbBqVRunRQ+JEEE=",
     "jsModuleNative": {
       "dotnet.native.8.0.34.hm40srpek3.js": "sha256-t9sKFVJc03RaPjGb5AP9yMJ43dAEu2Jf/ZZjbjR4ocs="
     },
@@ -18,8 +18,8 @@
     },
     "assembly": {
       "Blazored.LocalStorage.wasm": "sha256-OaMAAd5n7ORfyur5e3QIyEVKJ76MKIvwbg7/icnnYcU=",
-      "CustomResume.Blazor.wasm": "sha256-l9OQwK4AmAwfLS0Fhf05p0QqNQUbewv+1QNkaGyaQ+I=",
-      "CustomResume.Library.wasm": "sha256-pV/6mFhfVFAkU5NFesD4Etxj8PjxQz54lGv9rbrtHKY=",
+      "CustomResume.Blazor.wasm": "sha256-HrGpncoqrcgSfN0jVypiXpIMIrpYVaZqxq6QjkT+kYM=",
+      "CustomResume.Library.wasm": "sha256-qAOZDMCM20GgK2pOedjFBZTXn2WHwlKUuLE72ekPMqw=",
       "Microsoft.AspNetCore.Components.Forms.wasm": "sha256-Bn7MV/qHZi2UIq/pKpy97/xkF1ajAJNTORpiJHIHWdY=",
       "Microsoft.AspNetCore.Components.wasm": "sha256-OcTXjpIQuyBWi7rYHEVZnjK6aniMO17La5GbbcdsUMs=",
       "Microsoft.AspNetCore.Components.Web.wasm": "sha256-9olI6A/JLqsUtaB2M0EflLc97Tl6r7iRlPQ0xknowS0=",
