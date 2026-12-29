@@ -1,8 +1,9 @@
 ﻿using Blazored.LocalStorage;
 using CustomResume.Library.Infrastructure;
-using CustomResume.Library.Infrastructure.FileServices;
+using CustomResume.Library.Infrastructure.Drafts;
 using CustomResume.Library.Infrastructure.Repo;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Maui.Storage;
 
 namespace CustomResume.Library;
 
@@ -10,13 +11,11 @@ public static class ServiceCollectionExtensions
 {
     public static IServiceCollection AddCustomResumeMauiServices(this IServiceCollection services)
     {
-        services.AddScoped<IDatabaseService, DesktopDatabaseService>();
-        services.AddScoped<IWebsiteRepo, WebsiteRepo>();
+        services.AddSiteDraft(FileSystem.Current.AppDataDirectory);
         services.AddScoped<IProfileService, ProfileService>();
 
         services.AddSingleton(new AppInfoRouter(AppInfoRouterType.Maui));
 
-        services.AddSingleton(typeof(IDirectoryService<>), typeof(DirectoryService<>));
         services.AddBlazoredLocalStorage();
         return services;
     }
@@ -27,7 +26,6 @@ public static class ServiceCollectionExtensions
         await websiteRepo.EnsureInitializedAsync();
         services.AddSingleton<IWebsiteRepo>(websiteRepo);
 
-        services.AddSingleton(typeof(IDirectoryService<>), typeof(BrowserDirectoryService<>));
         services.AddSingleton<IProfileService, ProfileService>();
 
         services.AddSingleton(new AppInfoRouter(AppInfoRouterType.Blazor));

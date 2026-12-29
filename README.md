@@ -21,7 +21,7 @@ Check out the live demo: [Custom Resume Demo](https://andrick-mercado.github.io/
 | Workflow | Runs on | Does |
 | --- | --- | --- |
 | `ci.yml` | Pull requests | Builds the site, runs the unit tests, prerenders the pages and tests them in a browser |
-| `maui.yml` | Pull requests | Builds the Windows app, starts it and checks that its first page renders |
+| `maui.yml` | Pull requests | Builds the Windows app, starts it and checks that its first page and an added picture render |
 | `deploy.yml` | Pushes to `main` | Runs `ci.yml` and publishes the tested site to GitHub Pages |
 | `release.yml` | Tags such as `v1.2.3` | Builds the Windows app with that version and attaches it to a GitHub release |
 

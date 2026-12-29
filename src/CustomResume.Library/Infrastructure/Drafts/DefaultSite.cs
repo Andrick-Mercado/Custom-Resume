@@ -1,38 +1,11 @@
 ﻿using CustomResume.Library.Domain;
-using CustomResume.Library.Infrastructure.FileServices;
 
-namespace CustomResume.Library.Infrastructure.Repo;
+namespace CustomResume.Library.Infrastructure.Drafts;
 
-public class DesktopDatabaseService : IDatabaseService
+/// <summary>The site a new draft starts from.</summary>
+internal static class DefaultSite
 {
-    private readonly IDirectoryService<WebsiteDatabaseData> _directoryService;
-    private const string _websiteDataFilePath = "websiteData.json";
-
-    public DesktopDatabaseService(IDirectoryService<WebsiteDatabaseData> directoryService)
-    {
-        _directoryService = directoryService;
-    }
-
-    public async Task<WebsiteDatabaseData> GetWebsiteDatabaseDataAsync()
-    {
-        var websiteDatabaseData = await _directoryService.ReadFileAsync(_websiteDataFilePath);
-        if (websiteDatabaseData.IsNotSuccessful)
-            throw new InvalidOperationException();
-
-        if (websiteDatabaseData.IsFound)
-            return websiteDatabaseData.Data;
-
-        var defaultWebsiteDatabaseData = GetWebsiteData();
-        var writeResult = await _directoryService.WriteFileAsync(_websiteDataFilePath, defaultWebsiteDatabaseData);
-        if (writeResult.IsNotSuccessful)
-        {
-            throw new InvalidOperationException();
-        }
-
-        return defaultWebsiteDatabaseData;
-    }
-
-    private static WebsiteDatabaseData GetWebsiteData() => new()
+    public static WebsiteDatabaseData Create() => new()
     {
         Configurations = new Configurations
         {

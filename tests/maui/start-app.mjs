@@ -1,5 +1,6 @@
 // Starts the published desktop app and checks that its first page renders. The app shows its pages in WebView2,
 // which can be asked what is on screen through the same protocol as Chrome.
+// It also adds a picture to the app's data folder, as the editor does, and checks that the web view can show it.
 // Usage: node start-app.mjs <exe> <screenshot.png>
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs/promises';
@@ -50,6 +51,25 @@ async function connect(url) {
   });
 }
 
+/** Finds the draft that the app saved when it started, somewhere below the user's local app data. */
+async function findDraftFolder() {
+  const root = process.env.LOCALAPPDATA;
+  const files = await fs.readdir(root, { recursive: true });
+  const found = files.filter((file) => /customresume/i.test(file) && path.basename(file) === 'websiteData.json');
+  if (found.length !== 1) throw new Error(`Expected one draft below ${root}, found: ${found.join(', ') || 'none'}`);
+  return path.join(root, path.dirname(found[0]));
+}
+
+const picture = 'images/ci-check-00000000.png';
+const onePixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+const showPictures = `Promise.all(['${picture}', ...[...document.images].map((image) => image.getAttribute('src'))].map((src) =>
+  new Promise((resolve) => {
+    const image = new Image();
+    image.onload = () => resolve({ src, shown: true });
+    image.onerror = () => resolve({ src, shown: false });
+    image.src = src;
+  })))`;
+
 const read = `(() => {
   const error = document.querySelector('#blazor-error-ui');
   return {
@@ -72,6 +92,17 @@ try {
       return result.value.text && result.value.menu > 1 && !result.value.loading && result.value;
     });
     console.log(`The app shows ${page.menu} menu entries and this page:\n${page.text.slice(0, 200)}`);
+
+    const added = path.join(await findDraftFolder(), picture);
+    await fs.mkdir(path.dirname(added), { recursive: true });
+    await fs.writeFile(added, Buffer.from(onePixel, 'base64'));
+    try {
+      const { result } = await send('Runtime.evaluate', { expression: showPictures, returnByValue: true, awaitPromise: true });
+      console.log(`Pictures: ${JSON.stringify(result.value)}`);
+      if (!result.value.every((one) => one.shown)) throw new Error('A picture does not show in the app.');
+    } finally {
+      await fs.rm(added);
+    }
   } finally {
     const { data } = await send('Page.captureScreenshot');
     await fs.writeFile(screenshot, Buffer.from(data, 'base64'));
