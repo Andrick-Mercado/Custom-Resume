@@ -1,0 +1,18 @@
+<MudText Typo="Typo.subtitle2" Class="mb-2">@Label</MudText>
+<div class="d-flex align-center mb-4" style="gap:12px">
+    @if (string.IsNullOrEmpty(Path) is false)
+    {
+        <MudImage Src="@Path" Alt="@Label" Width="64" Height="64" ObjectFit="ObjectFit.Cover" Class="rounded"/>
+    }
+    <ImageUpload OnUploaded="Changed"/>
+    @if (string.IsNullOrEmpty(Path) is false)
+    {
+        <EditorButton Icon="@Icons.Material.Filled.Delete" Label="@($"Remove the {Label.ToLowerInvariant()}")" Click="@(() => Changed.InvokeAsync(""))"/>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; }
+    [Parameter] public string Path { get; set; }
+    [Parameter] public EventCallback<string> Changed { get; set; }
+}

@@ -1,0 +1,8 @@
+@inherits EditorForm
+
+<EditorSelect T="WebsiteTheme" Label="Colors" Value="Data.Configurations.WebsiteTheme" Changed="@(theme => Edit(data => data.Configurations.WebsiteTheme = theme))"/>
+<MudSwitch T="bool" Value="Data.Configurations.EnableDarkMode" ValueChanged="@(on => Edit(data => data.Configurations.EnableDarkMode = on))"
+           Color="Color.Inherit">Offer a dark theme</MudSwitch>
+<MudText Typo="Typo.body2" Class="mt-2">
+    Visitors get the theme of their computer until they pick one with the button at the top of the site. When this is off, the site is always light.
+</MudText>

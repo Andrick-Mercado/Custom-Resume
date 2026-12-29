@@ -1,4 +1,5 @@
-﻿@using CustomResumeBlazor.Domain.Mappers
+﻿@using CustomResume.Library.Application.Components.Editor
+@using CustomResumeBlazor.Domain.Mappers
 @inherits LayoutComponentBase
 
 @* Nothing is rendered before the theme is known, because it would be in the wrong one. *@
@@ -50,6 +51,11 @@
                                          aria-label="Dark theme" title="Switch to light theme"/>
                 }
             }
+            @if (AppInfoRouter.IsThisMauiApp)
+            {
+                <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Inherit" OnClick="@(() => _editorOpen = !_editorOpen)"
+                               aria-label="Edit the site" title="@(_editorOpen ? "Close the editor" : "Edit the site")"/>
+            }
         </MudAppBar>
 
         <MudDrawer @bind-Open="_drawerOpen" Variant="@DrawerVariant.Responsive">
@@ -58,6 +64,12 @@
             </MudDrawerHeader>
             <SideBarPage/>
         </MudDrawer>
+
+        @if (AppInfoRouter.IsThisMauiApp)
+        {
+            <MudPopoverProvider/>
+            <SiteEditor @bind-Open="_editorOpen"/>
+        }
 
         <MudMainContent>
             <MudContainer MaxWidth="MaxWidth.Large" Class="pt-10">

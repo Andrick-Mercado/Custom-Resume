@@ -18,14 +18,21 @@ else if (_currentPage?.PageFormat is CardType.Experience or CardType.Project or 
         @foreach (var project in _currentPage.Cards)
         {
             <MudItem Class="d-flex flex-wrap mr-4 mb-8">
-                <MudCard Square="true" Style="width:400px">
+                <MudCard Square="true" Style="width:400px; max-width:100%">
+                    @if (string.IsNullOrEmpty(project.ImageUrl) is false)
+                    {
+                        <MudImage Src="@project.ImageUrl" Alt="" Fluid="true"/>
+                    }
                     <MudCardContent>
                         <MudText Typo="Typo.h5">@project.Title</MudText>
                         <MudText Typo="Typo.body2">@project.Body</MudText>
                     </MudCardContent>
-                    <MudCardActions>
-                        <MudButton Variant="Variant.Text" Color="Color.Primary" Href="@project.LearnMoreUrl" Target="_blank">Learn More</MudButton>
-                    </MudCardActions>
+                    @if (string.IsNullOrEmpty(project.LearnMoreUrl) is false)
+                    {
+                        <MudCardActions>
+                            <MudButton Variant="Variant.Text" Color="Color.Primary" Href="@project.LearnMoreUrl" Target="_blank">Learn More</MudButton>
+                        </MudCardActions>
+                    }
                 </MudCard>
             </MudItem>
         }
@@ -41,7 +48,11 @@ else if (_currentPage?.PageFormat is CardType.Skill)
             @foreach (var skill in skillCards)
             {
                 <MudItem Class="d-flex flex-wrap mr-4 mb-8">
-                    <MudCard Square="true" Style="width:400px">
+                    <MudCard Square="true" Style="width:400px; max-width:100%">
+                        @if (string.IsNullOrEmpty(skill.ImageUrl) is false)
+                        {
+                            <MudImage Src="@skill.ImageUrl" Alt="" Fluid="true"/>
+                        }
                         <MudIcon Icon="@IconMapper.GetIcon(skill.Icon)" Size="Size.Large"/>
                         <MudCardContent>
                             <MudText Typo="Typo.h5">@skill.Title</MudText>
@@ -52,13 +63,4 @@ else if (_currentPage?.PageFormat is CardType.Skill)
             }
         </MudItem>
     }
-}
-
-@if (AppInfoRouter?.IsThisMauiApp is true)
-{
-    <MudDivider DividerType="DividerType.FullWidth"></MudDivider>
-
-    <MudText Typo="Typo.h3" GutterBottom="true" Class="d-flex justify-center">Upload Image</MudText>
-
-    <ImageUpload/>
 }

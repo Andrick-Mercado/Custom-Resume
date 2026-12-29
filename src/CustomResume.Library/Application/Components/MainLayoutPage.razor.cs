@@ -66,6 +66,7 @@ public partial class MainLayoutPage : IDisposable
     private MainPage _mainPage;
     private bool _isDarkCurrentTheme = false;
     private bool _drawerOpen = true;
+    private bool _editorOpen = true;
 
     #endregion
 
@@ -81,6 +82,7 @@ public partial class MainLayoutPage : IDisposable
 
     [Inject] public IProfileService ProfileService { get; set; } = default!;
     [Inject] private IWebsiteRepo WebsiteRepo { get; set; } = default!;
+    [Inject] private AppInfoRouter AppInfoRouter { get; set; } = default!;
     [Inject] private IJSRuntime JsRuntime { get; set; } = default!;
 
     #endregion

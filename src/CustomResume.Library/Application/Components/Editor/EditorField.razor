@@ -1,0 +1,12 @@
+@* Reports a text once the field is left, which makes it one undo step. *@
+<MudTextField T="string" Value="Value" ValueChanged="@(text => Changed.InvokeAsync(text?.Trim() ?? ""))"
+              Label="@Label" HelperText="@Help" Lines="Lines" Sizing="@(Lines > 1 ? InputSizing.Auto : InputSizing.Fixed)" MaxLines="12"
+              Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-3"/>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; }
+    [Parameter] public string Value { get; set; }
+    [Parameter] public EventCallback<string> Changed { get; set; }
+    [Parameter] public string Help { get; set; }
+    [Parameter] public int Lines { get; set; } = 1;
+}

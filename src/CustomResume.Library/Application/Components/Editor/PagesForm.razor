@@ -1,0 +1,38 @@
+@inherits EditorForm
+@{ var pages = Data.PagesInMenuOrder(); }
+
+@if (Selected is { } selected && SiteEdits.IsIn(pages, selected))
+{
+    <MudButton StartIcon="@Icons.Material.Filled.ArrowBack" Color="Color.Inherit" Class="mb-4" OnClick="@(() => SelectedChanged.InvokeAsync(null))">All pages</MudButton>
+    @* A new form for each page, so that no card stays open from the page before. *@
+    <PageForm @key="selected" Data="Data" Edit="Edit" Page="pages[selected]" Index="selected"/>
+}
+else
+{
+    <MudText Typo="Typo.body2" Class="mb-3">The pages in your menu, below the main page.</MudText>
+    @for (var i = 0; i < pages.Count; i++)
+    {
+        var index = i;
+        var name = string.IsNullOrEmpty(pages[index].Title) ? "Page without a title" : pages[index].Title;
+        <div class="d-flex align-center">
+            <MudButton StartIcon="@IconMapper.GetIcon(pages[index].Icon)" Color="Color.Inherit" Class="flex-grow-1 justify-start" Style="min-width:0; text-transform:none; overflow-wrap:anywhere"
+                       OnClick="@(() => SelectedChanged.InvokeAsync(index))">@name</MudButton>
+            <ItemActions Name="@name" Index="index" Count="pages.Count"
+                         Move="@(by => Edit(data => data.MovePage(index, by)))"
+                         Remove="@(() => Edit(data => data.RemovePage(index)))"/>
+        </div>
+    }
+    <MudButton Variant="Variant.Outlined" Color="Color.Inherit" StartIcon="@Icons.Material.Filled.Add" Class="mt-3" OnClick="AddAsync">Add page</MudButton>
+}
+
+@code {
+    /// <summary>The page to edit, by its place in the menu. Null shows the list of pages.</summary>
+    [Parameter] public int? Selected { get; set; }
+    [Parameter] public EventCallback<int?> SelectedChanged { get; set; }
+
+    private async Task AddAsync()
+    {
+        var count = Data.WebsiteData.OtherPages.Count;
+        if (await Edit(data => data.AddPage())) await SelectedChanged.InvokeAsync(count);
+    }
+}

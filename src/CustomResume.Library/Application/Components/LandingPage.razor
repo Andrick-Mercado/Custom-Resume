@@ -3,9 +3,12 @@
     <PageTitle>@_mainPage?.Title</PageTitle>
 
     <MudGrid Class="d-flex justify-center">
-        <MudItem>
-            <MudImage ObjectFit="ObjectFit.Fill" Height="250" Width="200" Src="@_mainPage?.ImageRoute" Alt="Headshot" Elevation="25" Class="rounded-lg"/>
-        </MudItem>
+        @if (string.IsNullOrEmpty(_mainPage?.ImageRoute) is false)
+        {
+            <MudItem>
+                <MudImage ObjectFit="ObjectFit.Fill" Height="250" Width="200" Src="@_mainPage?.ImageRoute" Alt="Headshot" Elevation="25" Class="rounded-lg"/>
+            </MudItem>
+        }
         <MudItem >
             <MudText Typo="Typo.h3" GutterBottom="true">@_mainPage?.Title</MudText>
             @foreach (var paragraph in _mainPage?.Paragraphs ?? Enumerable.Empty<string>())

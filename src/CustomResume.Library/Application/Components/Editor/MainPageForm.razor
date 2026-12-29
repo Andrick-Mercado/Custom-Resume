@@ -1,0 +1,30 @@
+@inherits EditorForm
+
+<EditorField Label="Menu heading" Value="@Page.Name" Changed="@(text => Edit(data => data.WebsiteData.MainPage.Name = text))"/>
+<EditorField Label="Title" Value="@Page.Title" Changed="@(text => Edit(data => data.WebsiteData.MainPage.Title = text))"/>
+<PictureField Label="Picture" Path="@Page.ImageRoute" Changed="@(path => Edit(data => data.WebsiteData.MainPage.ImageRoute = path))"/>
+
+@for (var i = 0; i < Page.Paragraphs.Count; i++)
+{
+    var index = i;
+    <div class="d-flex align-center">
+        <MudText Typo="Typo.subtitle2">Paragraph @(index + 1)</MudText>
+        <MudSpacer/>
+        <ItemActions Name="@($"paragraph {index + 1}")" Index="index" Count="Page.Paragraphs.Count"
+                     Move="@(by => Edit(data => data.WebsiteData.MainPage.Paragraphs.MoveItem(index, by)))"
+                     Remove="@(() => Edit(data => data.WebsiteData.MainPage.Paragraphs.RemoveItem(index)))"/>
+    </div>
+    <EditorField Label="@($"Text of paragraph {index + 1}")" Lines="3" Value="@Page.Paragraphs[index]" Changed="@(text => SetParagraph(index, text))"/>
+}
+<MudButton Variant="Variant.Outlined" Color="Color.Inherit" StartIcon="@Icons.Material.Filled.Add"
+           OnClick="@(() => Edit(data => data.WebsiteData.MainPage.Paragraphs.Add("")))">Add paragraph</MudButton>
+
+@code {
+    private MainPage Page => Data.WebsiteData.MainPage;
+
+    private Task SetParagraph(int index, string text) => Edit(data =>
+    {
+        var paragraphs = data.WebsiteData.MainPage.Paragraphs;
+        if (SiteEdits.IsIn(paragraphs, index)) paragraphs[index] = text;
+    });
+}

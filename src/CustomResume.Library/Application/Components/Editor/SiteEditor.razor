@@ -1,0 +1,41 @@
+@* The forms for the site, in a panel beside the site's own pages. Those show every edit at once. *@
+<MudDrawer Open="Open" OpenChanged="OpenChanged" Anchor="Anchor.End" Variant="DrawerVariant.Persistent" ClipMode="DrawerClipMode.Always" Width="420px" Elevation="2">
+    @if (_data is not null)
+    {
+        <div class="site-editor d-flex flex-column" style="height:100%">
+            <div class="d-flex align-center px-4 py-2">
+                <MudText Typo="Typo.h6">Edit your site</MudText>
+                <MudSpacer/>
+                <EditorButton Icon="@Icons.Material.Filled.Undo" Label="Undo" Disabled="Draft.CanUndo is false" Click="@(() => SaveAsync(Draft.UndoAsync))"/>
+                <EditorButton Icon="@Icons.Material.Filled.Redo" Label="Redo" Disabled="Draft.CanRedo is false" Click="@(() => SaveAsync(Draft.RedoAsync))"/>
+                <EditorButton Icon="@Icons.Material.Filled.Close" Label="Close the editor" Click="@(() => OpenChanged.InvokeAsync(false))"/>
+            </div>
+
+            <MudTabs ActivePanelIndex="_tab" ActivePanelIndexChanged="ShowTab" MinimumTabWidth="90px" Color="Color.Transparent" SliderColor="Color.Inherit" ActiveTabClass="mud-inherit-text"
+                     Class="flex-grow-1 d-flex flex-column" Style="min-height:0" TabPanelsClass="flex-grow-1 overflow-y-auto px-4 py-4">
+                <MudTabPanel Text="Main page"><MainPageForm Data="_data" Edit="EditAsync"/></MudTabPanel>
+                <MudTabPanel Text="Pages"><PagesForm Data="_data" Edit="EditAsync" Selected="_page" SelectedChanged="ShowPage"/></MudTabPanel>
+                <MudTabPanel Text="Profile"><ProfileForm Data="_data" Edit="EditAsync"/></MudTabPanel>
+                <MudTabPanel Text="Theme"><ThemeForm Data="_data" Edit="EditAsync"/></MudTabPanel>
+            </MudTabs>
+
+            @* Below the forms, so that nothing the user is about to click moves when this appears. *@
+            <div class="px-4 py-2" style="max-height:30%; overflow-y:auto" role="status">
+                @if (_problems.Count == 0)
+                {
+                    <MudText Typo="Typo.caption">Changes are saved on this computer.</MudText>
+                }
+                else
+                {
+                    <MudText Typo="Typo.subtitle2">To finish before publishing</MudText>
+                    <ul class="pl-4" style="list-style:disc">
+                        @foreach (var problem in _problems)
+                        {
+                            <li><MudText Typo="Typo.body2">@problem</MudText></li>
+                        }
+                    </ul>
+                }
+            </div>
+        </div>
+    }
+</MudDrawer>

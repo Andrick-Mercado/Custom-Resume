@@ -7,11 +7,11 @@
 
 <MudFileUpload T="IBrowserFile" Accept=".png, .jpg, .jpeg" FilesChanged="UploadAsync">
     <CustomContent>
-        <MudButton Variant="Variant.Filled"
-                   Color="Color.Primary"
+        <MudButton Variant="Variant.Outlined"
+                   Color="Color.Inherit"
                    StartIcon="@Icons.Material.Filled.Image"
                    OnClick="@context.OpenFilePickerAsync">
-            Upload Single Image
+            Choose picture
         </MudButton>
     </CustomContent>
 </MudFileUpload>
@@ -44,7 +44,6 @@
             return;
         }
 
-        Snackbar.Add($"File '{file.Name}' uploaded successfully", Severity.Success);
         await OnUploaded.InvokeAsync(path);
     }
 }

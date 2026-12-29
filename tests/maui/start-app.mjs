@@ -1,6 +1,7 @@
 // Starts the published desktop app and checks that its first page renders. The app shows its pages in WebView2,
 // which can be asked what is on screen through the same protocol as Chrome.
-// It also adds a picture to the app's data folder, as the editor does, and checks that the web view can show it.
+// It also adds a picture to the app's data folder, as the editor does, and checks that the web view can show it,
+// and makes one edit in the editor and undoes it.
 // Usage: node start-app.mjs <exe> <screenshot.png>
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs/promises';
@@ -116,10 +117,27 @@ try {
     console.log(`Pictures: ${JSON.stringify(result.value)}`);
     if (!result.value.every((one) => one.shown)) throw new Error('A picture does not show in the app.');
 
+    const evaluate = async (expression) => (await send('Runtime.evaluate', { expression, returnByValue: true })).result.value;
+
+    // The first field is the heading of the menu. Leaving a field saves it.
+    const heading = await evaluate(`document.querySelector('.mud-drawer-header').innerText.trim()`);
+    const headingIs = (text) => evaluate(`document.querySelector('.mud-drawer-header').innerText.trim() === ${JSON.stringify(text)}`);
+    await evaluate(`(() => {
+      const field = document.querySelector('.site-editor input[type=text]');
+      field.value = 'Edited by CI';
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      field.dispatchEvent(new Event('change', { bubbles: true }));
+      field.dispatchEvent(new FocusEvent('blur'));
+    })()`);
+    await until('the edit in the preview', () => headingIs('Edited by CI'));
+    await until('the undo button', () => evaluate(`!document.querySelector('.site-editor [aria-label="Undo"]').disabled`));
+    await evaluate(`document.querySelector('.site-editor [aria-label="Undo"]').click()`);
+    await until('the undone edit in the preview', () => headingIs(heading));
+    console.log('An edit showed in the preview and was undone.');
+
     // The page looks at its own colours on every frame, from before anything is painted.
     await send('Page.enable');
     await send('Page.addScriptToEvaluateOnNewDocument', { source: `(${watchTheme})()` });
-    const evaluate = async (expression) => (await send('Runtime.evaluate', { expression, returnByValue: true })).result.value;
     const button = `document.querySelector('[aria-label="Dark theme"]')`;
     for (const theme of ['first', 'dark', 'light', 'dark']) {
       if (theme !== 'first') {

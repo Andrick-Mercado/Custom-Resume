@@ -1,0 +1,13 @@
+@inherits EditorForm
+
+<EditorField Label="Full name" Value="@Data.PersonalInformation.Person.FullName" Changed="@(text => Edit(data => data.SetFullName(text)))"/>
+
+<MudText Typo="Typo.body2" Class="mb-3">Each link you fill in gets an icon at the top of the site. Leave one empty to hide it.</MudText>
+<EditorField Label="Email" Value="@Links.Mail" Changed="@(text => Edit(data => data.PersonalInformation.SocialMediaLinks.Mail = text))"/>
+<EditorField Label="LinkedIn user name" Help="The last part of linkedin.com/in/your-name" Value="@Links.LinkedIn" Changed="@(text => Edit(data => data.PersonalInformation.SocialMediaLinks.LinkedIn = SiteEdits.ToUserName(text)))"/>
+<EditorField Label="Twitter user name" Value="@Links.Twitter" Changed="@(text => Edit(data => data.PersonalInformation.SocialMediaLinks.Twitter = SiteEdits.ToUserName(text)))"/>
+<EditorField Label="GitHub user name" Value="@Links.Github" Changed="@(text => Edit(data => data.PersonalInformation.SocialMediaLinks.Github = SiteEdits.ToUserName(text)))"/>
+
+@code {
+    private SocialMediaLinks Links => Data.PersonalInformation.SocialMediaLinks;
+}
