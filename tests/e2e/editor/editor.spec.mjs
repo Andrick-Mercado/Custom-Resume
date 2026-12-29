@@ -161,6 +161,8 @@ test('skills have groups and icons, and cards keep open when they move', async (
   await expect(field('Card icon')).toHaveValue('Construction');
 
   await button('Move Python down').click();
+  await expect(site.locator('.mud-card h5').first()).toHaveText('C#');
+  await expect(button('Move C# up'), 'the list has moved too').toBeDisabled();
   await expect(field('Card title')).toHaveValue('Python');
   await button('Delete C#').click();
   await expect(field('Card title')).toHaveValue('Python');

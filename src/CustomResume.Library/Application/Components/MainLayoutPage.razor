@@ -6,11 +6,12 @@
 @if (_hasLoaded)
 {
     @* Ahead of the layout, so that a prerendered page is never painted without its colours. *@
-    <MudThemeProvider @bind-IsDarkMode="@_isDarkCurrentTheme" Theme="@_currentTheme" ObserveSystemDarkModeChange="false"/>
+    @* The dark colours come first: they only apply where they are wanted, and the page may be painted before the rest arrives. *@
     @if (_isPrerendering && _configurations.EnableDarkMode)
     {
         <MudThemeProvider Theme="@_preloadDarkTheme" IsDarkMode="true" ObserveSystemDarkModeChange="false" DefaultScrollbar="true"/>
     }
+    <MudThemeProvider @bind-IsDarkMode="@_isDarkCurrentTheme" Theme="@_currentTheme" ObserveSystemDarkModeChange="false"/>
 
     <MudLayout>
 
