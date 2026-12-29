@@ -1,0 +1,96 @@
+@inherits EditorForm
+
+<EditorField Label="Page title" Value="@Page.Title" Changed="@(text => Edit(data => data.SetPageTitle(Index, text)))"/>
+<EditorSelect T="CardType" Label="Kind of page" Value="Page.PageFormat" Changed="@(format => Edit(data => data.SetPageFormat(Index, format)))"/>
+<EditorSelect T="Icon" Label="Menu icon" Value="Page.Icon" IconOf="IconMapper.GetIcon" Changed="@(icon => EditPage(page => page.Icon = icon))"/>
+
+@if (Page.PageFormat is CardType.ExternalLink)
+{
+    <EditorField Label="Link" Help="The menu entry opens this, such as https://example.com" Value="@Page.Endpoint" Changed="@(text => EditPage(page => page.Endpoint = text))"/>
+}
+else
+{
+    <EditorField Label="Address" Help="@($"The end of the page's link: …/card/{Page.Endpoint}")" Value="@Page.Endpoint" Changed="@(text => EditPage(page => page.Endpoint = text))"/>
+
+    <MudText Typo="Typo.subtitle1" Class="mt-2 mb-1">Cards</MudText>
+    @for (var i = 0; i < Page.Cards.Count; i++)
+    {
+        var index = i;
+        var card = Page.Cards[index];
+        var name = string.IsNullOrEmpty(card.Title) ? $"Card {index + 1}" : card.Title;
+        var isOpen = _open == index;
+        <div class="d-flex align-center">
+            <MudButton StartIcon="@(isOpen ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)" Color="Color.Inherit" Class="flex-grow-1 justify-start" Style="min-width:0; text-transform:none; overflow-wrap:anywhere"
+                       OnClick="@(() => _open = isOpen ? null : index)" aria-expanded="@(isOpen ? "true" : "false")">@name</MudButton>
+            <ItemActions Name="@name" Index="index" Count="Page.Cards.Count" Move="@(by => MoveAsync(index, by))" Remove="@(() => RemoveAsync(index))"/>
+        </div>
+        @if (isOpen)
+        {
+            <div class="pl-3 pt-2 mb-4" style="border-left:2px solid currentColor">
+                <EditorField Label="Card title" Value="@card.Title" Changed="@(text => EditCard(index, one => one.Title = text))"/>
+                @if (Page.PageFormat is CardType.Skill)
+                {
+                    <EditorField Label="Group" Help="Cards with the same group share a heading" Value="@card.Name" Changed="@(text => EditCard(index, one => one.Name = text))"/>
+                    <EditorSelect T="Icon" Label="Card icon" Value="card.Icon" IconOf="IconMapper.GetIcon" Changed="@(icon => EditCard(index, one => one.Icon = icon))"/>
+                }
+                <EditorField Label="Card text" Lines="3" Value="@card.Body" Changed="@(text => EditCard(index, one => one.Body = text))"/>
+                @if (Page.PageFormat is not CardType.Skill)
+                {
+                    <EditorField Label="Learn more link" Help="Leave empty for a card without a link" Value="@card.LearnMoreUrl" Changed="@(text => EditCard(index, one => one.LearnMoreUrl = text))"/>
+                }
+                <PictureField Label="Card picture" Path="@card.ImageUrl" Changed="@(path => EditCard(index, one => one.ImageUrl = path))"/>
+            </div>
+        }
+    }
+    <MudButton Variant="Variant.Outlined" Color="Color.Inherit" StartIcon="@Icons.Material.Filled.Add" Class="mt-3" OnClick="AddAsync">Add card</MudButton>
+}
+
+@code {
+    private int? _open;
+
+    [Parameter, EditorRequired] public OtherPages Page { get; set; }
+    [Parameter, EditorRequired] public int Index { get; set; }
+
+    private Task<bool> EditPage(Action<OtherPages> edit)
+    {
+        var page = Index;
+        return Edit(data => data.EditPage(page, edit));
+    }
+
+    private Task<bool> EditCard(int index, Action<Card> edit) => EditPage(page =>
+    {
+        if (SiteEdits.IsIn(page.Cards, index)) edit(page.Cards[index]);
+    });
+
+    private async Task AddAsync()
+    {
+        var count = Page.Cards.Count;
+        var added = await EditPage(page => page.Cards.Add(new Card
+        {
+            // A skill most likely belongs with the one above it.
+            Name = page.Cards.LastOrDefault()?.Name ?? "",
+            Title = "New card",
+            Body = "",
+            Icon = Icon.Lightbulb,
+            ImageUrl = "",
+            EmbedUrl = "",
+            LearnMoreUrl = ""
+        }));
+        if (added) _open = count;
+    }
+
+    private async Task MoveAsync(int index, int by)
+    {
+        if (await EditPage(page => page.Cards.MoveItem(index, by)) is false) return;
+        // The open card stays open when it, or its neighbour, takes another place.
+        if (_open == index) _open = index + by;
+        else if (_open == index + by) _open = index;
+    }
+
+    private async Task RemoveAsync(int index)
+    {
+        if (await EditPage(page => page.Cards.RemoveItem(index)) is false) return;
+        if (_open == index) _open = null;
+        else if (_open > index) _open--;
+    }
+}

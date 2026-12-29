@@ -97,6 +97,19 @@ jobs:
         working-directory: tests/e2e
         run: npm test
 
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      # The desktop app's editor in a browser, so it is tested without Windows too.
+      - name: Build the editor
+        run: dotnet build tests/CustomResume.EditorHost --nologo
+
+      - name: Run editor tests
+        working-directory: tests/e2e
+        run: npm run test:editor
+
       # The deploy publishes these exact files, so only a tested site is ever uploaded.
       - name: Upload tested site
         uses: actions/upload-artifact@v7

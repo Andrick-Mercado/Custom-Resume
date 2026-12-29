@@ -1,0 +1,6 @@
+@page "/card/{ClientRouteName}"
+<DisplayAllCardsPage ClientRouteName="@ClientRouteName"/>
+
+@code {
+    [Parameter] public string ClientRouteName { get; set; }
+}

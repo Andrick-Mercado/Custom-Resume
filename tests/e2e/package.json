@@ -4,6 +4,7 @@
   "description": "End-to-end tests for the published, prerendered site",
   "scripts": {
     "test": "playwright test --trace off",
+    "test:editor": "playwright test --trace off -c editor.config.mjs",
     "serve": "node server.mjs"
   },
   "devDependencies": {

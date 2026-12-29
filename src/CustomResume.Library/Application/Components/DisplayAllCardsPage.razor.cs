@@ -8,7 +8,6 @@ public partial class DisplayAllCardsPage : IDisposable
 {
     [Parameter] public string ClientRouteName { get; set; } = default!;
     [Inject] private IWebsiteRepo WebsiteRepo { get; set; } = default!;
-    [Inject] private AppInfoRouter AppInfoRouter { get; set; } = default!;
     private bool _hasLoaded = false;
     private OtherPages _currentPage;
 

@@ -1,0 +1,25 @@
+@typeparam T where T : struct, Enum
+<MudSelect T="T" Value="Value" ValueChanged="Changed" ToStringFunc="Text" Label="@Label"
+           Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-3">
+    @foreach (var option in Enum.GetValues<T>())
+    {
+        <MudSelectItem T="T" Value="option">
+            @if (IconOf is not null)
+            {
+                <MudIcon Icon="@IconOf(option)" Class="mr-2" Style="vertical-align:middle"/>
+            }
+            @Text(option)
+        </MudSelectItem>
+    }
+</MudSelect>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; }
+    [Parameter] public T Value { get; set; }
+    [Parameter] public EventCallback<T> Changed { get; set; }
+    [Parameter] public Func<T, string> IconOf { get; set; }
+
+    /// <summary>"ExternalLink" becomes "External link".</summary>
+    private static string Text(T option) =>
+        string.Concat(option.ToString().Select((letter, i) => i > 0 && char.IsUpper(letter) ? $" {char.ToLowerInvariant(letter)}" : $"{letter}"));
+}

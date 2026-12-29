@@ -1,0 +1,12 @@
+<EditorButton Icon="@Icons.Material.Filled.ArrowUpward" Label="@($"Move {Name} up")" Hint="Move up" Disabled="Index == 0" Click="@(() => Move.InvokeAsync(-1))"/>
+<EditorButton Icon="@Icons.Material.Filled.ArrowDownward" Label="@($"Move {Name} down")" Hint="Move down" Disabled="Index == Count - 1" Click="@(() => Move.InvokeAsync(1))"/>
+<EditorButton Icon="@Icons.Material.Filled.Delete" Label="@($"Delete {Name}")" Hint="Delete" Click="Remove"/>
+
+@code {
+    /// <summary>What the buttons act on.</summary>
+    [Parameter, EditorRequired] public string Name { get; set; }
+    [Parameter, EditorRequired] public int Index { get; set; }
+    [Parameter, EditorRequired] public int Count { get; set; }
+    [Parameter] public EventCallback<int> Move { get; set; }
+    [Parameter] public EventCallback Remove { get; set; }
+}

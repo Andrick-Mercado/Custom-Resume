@@ -1,5 +1,7 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { test, expect } from '../fixtures.mjs';
-import { database, routes } from '../site.mjs';
+import { SITE_ROOT, database, routes } from '../site.mjs';
 
 const enabled = database.configurations.enableDarkMode;
 const themeButton = (page) => page.getByRole('button', { name: 'Dark theme' });
@@ -28,6 +30,17 @@ test.beforeEach(async ({ page }) => {
     };
     requestAnimationFrame(sample);
   });
+});
+
+// A page can be painted before all of it has arrived. Were the light colours first, a dark page could start light.
+test('prerendered pages carry the dark colours ahead of the light ones', () => {
+  test.skip(!enabled, 'the owner turned dark mode off');
+  for (const { route } of routes) {
+    const html = fs.readFileSync(path.join(SITE_ROOT, route, 'index.html'), 'utf8');
+    const dark = html.indexOf(':root.mud-preload-dark{--mud-palette-black');
+    expect(dark, `/${route}`).toBeGreaterThan(0);
+    expect(dark, `/${route}`).toBeLessThan(html.indexOf(':root{--mud-palette-black'));
+  }
 });
 
 for (const system of ['light', 'dark']) {
