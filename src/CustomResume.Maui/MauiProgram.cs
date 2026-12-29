@@ -1,4 +1,5 @@
 ﻿using CustomResume.Library;
+using CustomResume.Library.Infrastructure.GitHub;
 using Microsoft.Extensions.Logging;
 using MudBlazor.Services;
 
@@ -20,6 +21,7 @@ namespace CustomResume.Maui
             builder.Services.AddMudServices();
             builder.Services.AddCustomResumeMauiServices();
             builder.Services.AddDesktopTheme();
+            builder.Services.AddCustomResumeGitHubServices();
 
             builder.Logging.SetMinimumLevel(LogLevel.Information);
 #if DEBUG

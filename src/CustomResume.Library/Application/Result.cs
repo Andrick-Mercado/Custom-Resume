@@ -34,4 +34,7 @@ public class Result<T>
 
     public static Result<T> Successful(T data, HttpStatusResult httpStatusResult = HttpStatusResult.NotApplicable) =>
         new(data, true, null, httpStatusResult);
+
+    /// <summary>The same failure, for a method that gives another type.</summary>
+    public Result<TOther> As<TOther>() => Result<TOther>.NotSuccessful(Errors, HttpResult);
 }
