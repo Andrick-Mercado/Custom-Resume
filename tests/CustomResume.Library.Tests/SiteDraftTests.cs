@@ -187,6 +187,18 @@ public sealed class SiteDraftTests : IDisposable
     }
 
     [Fact]
+    public async Task A_picture_that_is_on_screen_can_be_added_again()
+    {
+        var first = (await _draft.AddImageAsync("me.png", new MemoryStream(Png))).Data;
+        await using var shown = new FileStream(Path.Combine(_folder, first), FileMode.Open, FileAccess.Read, FileShare.None);
+
+        var again = await _draft.AddImageAsync("me.png", new MemoryStream(Png));
+
+        Assert.True(again.IsSuccessful);
+        Assert.Equal(first, again.Data);
+    }
+
+    [Fact]
     public async Task Files_that_are_not_small_pictures_are_refused()
     {
         var tooLarge = new byte[SiteDraft.MaxImageBytes + 1];

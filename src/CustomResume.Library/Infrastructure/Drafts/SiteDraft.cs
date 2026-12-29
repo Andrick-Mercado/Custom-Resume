@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using CustomResume.Library.Application;
@@ -79,7 +80,7 @@ public partial class SiteDraft : ISiteDraft
             var json = next();
             if (json == _current) return Result<bool>.Successful(true);
 
-            await WriteAsync(_dataFile, json);
+            await WriteAsync(_dataFile, Encoding.UTF8.GetBytes(json));
             remember(_current);
             _current = json;
         }
@@ -119,8 +120,9 @@ public partial class SiteDraft : ISiteDraft
 
         try
         {
-            Directory.CreateDirectory(Path.Combine(_folder, ImagesFolder));
-            await File.WriteAllBytesAsync(Path.Combine(_folder, path), image);
+            // The app keeps a picture open while it shows it, so one that is already there cannot be written again.
+            var file = Path.Combine(_folder, path);
+            if (File.Exists(file) is false) await WriteAsync(file, image);
             return Result<string>.Successful(path);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -185,16 +187,16 @@ public partial class SiteDraft : ISiteDraft
         }
 
         var json = DefaultSite.Create().Serialize();
-        await WriteAsync(_dataFile, json);
+        await WriteAsync(_dataFile, Encoding.UTF8.GetBytes(json));
         _current = json;
     }
 
     /// <summary>Replaces the file in one step, so a crash while saving cannot leave half of it.</summary>
-    private static async Task WriteAsync(string file, string content)
+    private static async Task WriteAsync(string file, ReadOnlyMemory<byte> content)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         var temporary = file + ".tmp";
-        await File.WriteAllTextAsync(temporary, content);
+        await File.WriteAllBytesAsync(temporary, content);
         File.Move(temporary, file, overwrite: true);
     }
 

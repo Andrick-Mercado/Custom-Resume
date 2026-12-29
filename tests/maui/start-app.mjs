@@ -61,6 +61,7 @@ async function findDraftFolder() {
   throw new Error(`The app saved no draft below ${root}`);
 }
 
+let added;
 const picture = 'images/ci-check-00000000.png';
 const onePixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 const showPictures = `Promise.all(['${picture}', ...[...document.images].map((image) => image.getAttribute('src'))].map((src) =>
@@ -94,16 +95,12 @@ try {
     });
     console.log(`The app shows ${page.menu} menu entries and this page:\n${page.text.slice(0, 200)}`);
 
-    const added = path.join(await findDraftFolder(), picture);
+    added = path.join(await findDraftFolder(), picture);
     await fs.mkdir(path.dirname(added), { recursive: true });
     await fs.writeFile(added, Buffer.from(onePixel, 'base64'));
-    try {
-      const { result } = await send('Runtime.evaluate', { expression: showPictures, returnByValue: true, awaitPromise: true });
-      console.log(`Pictures: ${JSON.stringify(result.value)}`);
-      if (!result.value.every((one) => one.shown)) throw new Error('A picture does not show in the app.');
-    } finally {
-      await fs.rm(added);
-    }
+    const { result } = await send('Runtime.evaluate', { expression: showPictures, returnByValue: true, awaitPromise: true });
+    console.log(`Pictures: ${JSON.stringify(result.value)}`);
+    if (!result.value.every((one) => one.shown)) throw new Error('A picture does not show in the app.');
   } finally {
     const { data } = await send('Page.captureScreenshot');
     await fs.writeFile(screenshot, Buffer.from(data, 'base64'));
@@ -115,5 +112,7 @@ try {
   process.exitCode = 1;
 } finally {
   app.kill();
+  // The app keeps the picture open until it has closed, and leaving it behind is not a failure of the app.
+  if (added) await fs.rm(added, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }).catch((error) => console.warn(error.message));
 }
 process.exit();
