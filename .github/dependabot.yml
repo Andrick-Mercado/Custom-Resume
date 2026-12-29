@@ -14,7 +14,6 @@ updates:
       tests:
         patterns:
           - "xunit*"
-          - "Microsoft.NET.Test.Sdk"
     ignore:
       # A new major version needs a new .NET SDK and target framework, so upgrade it by hand.
       - dependency-name: "Microsoft.AspNetCore.*"
