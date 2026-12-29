@@ -1,7 +1,6 @@
 # Custom Resume - .NET 8 Blazor WASM Portfolio Website
 
-![Build Status](https://github.com/Andrick-Mercado/Custom-Resume/actions/workflows/deploy-blazor-wasm-to-github-pages.yml/badge.svg)
-![Build Status](https://github.com/Andrick-Mercado/Custom-Resume/actions/workflows/build-maui-windows-artifact.yml/badge.svg)
+![Build Status](https://github.com/Andrick-Mercado/Custom-Resume/actions/workflows/deploy.yml/badge.svg)
 [![GitHub issues](https://img.shields.io/github/issues/Andrick-Mercado/Custom-Resume)](https://github.com/Andrick-Mercado/Custom-Resume/issues)
 
 This is a personal portfolio website built with .NET 8 Blazor WebAssembly. It serves as a customizable resume and portfolio to showcase your skills and projects.
@@ -16,3 +15,24 @@ Check out the live demo: [Custom Resume Demo](https://andrick-mercado.github.io/
 - **Responsive Design with MudBlazor:** Implements a responsive design using [MudBlazor](https://mudblazor.com/), ensuring a seamless experience on various devices, from desktops to mobile phones.
 - **Prerendering with react-snap:** Enhances performance by prerendering the application using [react-snap](https://github.com/stereobooster/react-snap).
 - **Dark Mode with Persistent State:** Introduces a dark mode with a persistent state that is saved on the user's web browser using [Blazored.LocalStorage](https://github.com/Blazored/LocalStorage).
+
+## Build and release
+
+| Workflow | Runs on | Does |
+| --- | --- | --- |
+| `ci.yml` | Pull requests | Builds the site, runs the unit tests, prerenders the pages and tests them in a browser |
+| `maui.yml` | Pull requests | Builds the Windows app and checks that it starts |
+| `deploy.yml` | Pushes to `main` | Runs `ci.yml` and publishes the tested site to GitHub Pages |
+| `release.yml` | Tags such as `v1.2.3` | Builds the Windows app with that version and attaches it to a GitHub release |
+
+The site is published under `/<repository>/`, or `/` for a `<user>.github.io` repository. If it has its own domain, set the repository variable `SITE_BASE_PATH` to `/`.
+
+To run the tests on your machine:
+
+```bash
+dotnet workload install wasm-tools
+dotnet test tests/CustomResume.Library.Tests
+dotnet publish src/CustomResume.Blazor -c Release -o prerender/output
+(cd prerender && npx react-snap@1.23.0 && node finish-site.mjs)
+(cd tests/e2e && npm ci && npx playwright install chromium && npm test)
+```

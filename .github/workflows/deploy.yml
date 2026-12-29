@@ -1,0 +1,51 @@
+name: Deploy
+
+on:
+  push:
+    branches: [ main ]
+    # Neither the documentation nor the desktop app is part of the site.
+    paths-ignore: [ '**.md', 'src/CustomResume.Maui/**', '.github/workflows/maui.yml', '.github/workflows/release.yml' ]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-main
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test
+    uses: ./.github/workflows/ci.yml
+
+  # Skipped when the build or any test fails, which leaves the live site as it was.
+  deploy:
+    name: Deploy
+    needs: test
+    # A manual run can be started from any branch, but only main is published.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Download tested site
+        uses: actions/download-artifact@v8
+        with:
+          name: prerendered-site
+          path: prerender/output/wwwroot
+
+      # Artifacts leave out hidden files, so this cannot be part of the tested site.
+      - name: Add .nojekyll file
+        run: touch prerender/output/wwwroot/.nojekyll
+
+      - name: Deploy to GitHub Pages
+        # Can write to the repository, so it is pinned to a commit. Dependabot updates it.
+        uses: JamesIves/github-pages-deploy-action@fa24774553152dd7873cd16ebd8d959b010c5445 # v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          branch: deployment-branch
+          folder: prerender/output/wwwroot
