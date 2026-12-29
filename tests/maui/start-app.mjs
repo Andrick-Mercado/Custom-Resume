@@ -51,13 +51,14 @@ async function connect(url) {
   });
 }
 
-/** Finds the draft that the app saved when it started, somewhere below the user's local app data. */
+/** Finds the draft that the app saved when it started: <local app data>/<publisher>/<ApplicationId>/Data. */
 async function findDraftFolder() {
   const root = process.env.LOCALAPPDATA;
-  const files = await fs.readdir(root, { recursive: true });
-  const found = files.filter((file) => /customresume/i.test(file) && path.basename(file) === 'websiteData.json');
-  if (found.length !== 1) throw new Error(`Expected one draft below ${root}, found: ${found.join(', ') || 'none'}`);
-  return path.join(root, path.dirname(found[0]));
+  const folders = (await fs.readdir(root)).map((publisher) => path.join(root, publisher, 'com.companyname.customresume.maui', 'Data'));
+  for (const folder of folders) {
+    if (await fs.access(path.join(folder, 'websiteData.json')).then(() => true, () => false)) return folder;
+  }
+  throw new Error(`The app saved no draft below ${root}`);
 }
 
 const picture = 'images/ci-check-00000000.png';
