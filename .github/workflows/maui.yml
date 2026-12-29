@@ -47,7 +47,12 @@ jobs:
 
       # A build can succeed and still show an empty window, for example over a missing service or file.
       - name: Start the app
-        run: node tests/maui/start-app.mjs publish/CustomResume.Maui.exe screenshot.png
+        run: |
+          # The runner is an administrator, for whom WebView2 ignores the environment variable that the script sets.
+          $key = 'HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item -Path $key -Force | Out-Null
+          Set-ItemProperty -Path $key -Name 'CustomResume.Maui.exe' -Value '--remote-debugging-port=9222'
+          node tests/maui/start-app.mjs publish/CustomResume.Maui.exe screenshot.png
 
       - name: Upload screenshot
         if: always()

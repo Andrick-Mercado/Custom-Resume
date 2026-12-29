@@ -1,7 +1,7 @@
 // Starts the published desktop app and checks that its first page renders. The app shows its pages in WebView2,
 // which can be asked what is on screen through the same protocol as Chrome.
 // Usage: node start-app.mjs <exe> <screenshot.png>
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -78,6 +78,8 @@ try {
   }
 } catch (error) {
   console.error(error.message);
+  const processes = "Get-CimInstance Win32_Process -Filter \"Name = 'msedgewebview2.exe'\" | Select-Object -First 3 -ExpandProperty CommandLine";
+  console.error(`Web view processes:\n${spawnSync('pwsh', ['-NoProfile', '-Command', processes], { encoding: 'utf8' }).stdout}`);
   process.exitCode = 1;
 } finally {
   app.kill();
