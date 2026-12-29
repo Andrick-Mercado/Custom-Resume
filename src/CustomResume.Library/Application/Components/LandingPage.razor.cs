@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Components;
 
 namespace CustomResume.Library.Application.Components;
 
-public partial class LandingPage
+public partial class LandingPage : IDisposable
 {
     [Inject] private IWebsiteRepo WebsiteRepo { get; set; } = default!;
 
@@ -14,8 +14,16 @@ public partial class LandingPage
 
     protected override async Task OnInitializedAsync()
     {
-        if (_hasLoaded) return;
+        WebsiteRepo.Changed += OnSiteChanged;
+        await LoadAsync();
+    }
 
+    private void OnSiteChanged() => _ = InvokeAsync(LoadAsync);
+
+    public void Dispose() => WebsiteRepo.Changed -= OnSiteChanged;
+
+    private async Task LoadAsync()
+    {
         _websiteDatabaseData = await WebsiteRepo.GetWebsiteData();
         _hasLoaded = _websiteDatabaseData is not null;
         _mainPage = _websiteDatabaseData?.MainPage;

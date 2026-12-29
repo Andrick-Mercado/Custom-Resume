@@ -1,5 +1,6 @@
 // Starts the published desktop app and checks that its first page renders. The app shows its pages in WebView2,
 // which can be asked what is on screen through the same protocol as Chrome.
+// It also adds a picture to the app's data folder, as the editor does, and checks that the web view can show it.
 // Usage: node start-app.mjs <exe> <screenshot.png>
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs/promises';
@@ -50,6 +51,27 @@ async function connect(url) {
   });
 }
 
+/** Finds the draft that the app saved when it started: <local app data>/<publisher>/<ApplicationId>/Data. */
+async function findDraftFolder() {
+  const root = process.env.LOCALAPPDATA;
+  const folders = (await fs.readdir(root)).map((publisher) => path.join(root, publisher, 'com.companyname.customresume.maui', 'Data'));
+  for (const folder of folders) {
+    if (await fs.access(path.join(folder, 'websiteData.json')).then(() => true, () => false)) return folder;
+  }
+  throw new Error(`The app saved no draft below ${root}`);
+}
+
+let added;
+const picture = 'images/ci-check-00000000.png';
+const onePixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+const showPictures = `Promise.all(['${picture}', ...[...document.images].map((image) => image.getAttribute('src'))].map((src) =>
+  new Promise((resolve) => {
+    const image = new Image();
+    image.onload = () => resolve({ src, shown: true });
+    image.onerror = () => resolve({ src, shown: false });
+    image.src = src;
+  })))`;
+
 const read = `(() => {
   const error = document.querySelector('#blazor-error-ui');
   return {
@@ -87,6 +109,13 @@ try {
     });
     console.log(`The app shows ${page.menu} menu entries and this page:\n${page.text.slice(0, 200)}`);
 
+    added = path.join(await findDraftFolder(), picture);
+    await fs.mkdir(path.dirname(added), { recursive: true });
+    await fs.writeFile(added, Buffer.from(onePixel, 'base64'));
+    const { result } = await send('Runtime.evaluate', { expression: showPictures, returnByValue: true, awaitPromise: true });
+    console.log(`Pictures: ${JSON.stringify(result.value)}`);
+    if (!result.value.every((one) => one.shown)) throw new Error('A picture does not show in the app.');
+
     // The page looks at its own colours on every frame, from before anything is painted.
     await send('Page.enable');
     await send('Page.addScriptToEvaluateOnNewDocument', { source: `(${watchTheme})()` });
@@ -116,5 +145,7 @@ try {
   process.exitCode = 1;
 } finally {
   app.kill();
+  // The app keeps the picture open until it has closed, and leaving it behind is not a failure of the app.
+  if (added) await fs.rm(added, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }).catch((error) => console.warn(error.message));
 }
 process.exit();

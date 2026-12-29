@@ -8,6 +8,10 @@
         <MudAlert>Page is loading...</MudAlert>
     </MudAlert>
 }
+else if (_currentPage is null)
+{
+    <MudAlert Severity="Severity.Warning" Class="m-4">This page does not exist.</MudAlert>
+}
 else if (_currentPage?.PageFormat is CardType.Experience or CardType.Project or CardType.Education)
 {
     <MudItem xs="12" md="12" Class="d-flex flex-wrap mt-4">
@@ -56,14 +60,5 @@ else if (_currentPage?.PageFormat is CardType.Skill)
 
     <MudText Typo="Typo.h3" GutterBottom="true" Class="d-flex justify-center">Upload Image</MudText>
 
-    <MudFileUpload T="IBrowserFile" Accept=".png, .jpg" FilesChanged="UploadFileAsync">
-        <CustomContent>
-            <MudButton Variant="Variant.Filled"
-                       Color="Color.Primary"
-                       StartIcon="@Icons.Material.Filled.Image"
-                       OnClick="@context.OpenFilePickerAsync">
-                Upload Single Image
-            </MudButton>
-        </CustomContent>
-    </MudFileUpload>
+    <ImageUpload/>
 }

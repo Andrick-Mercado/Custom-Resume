@@ -6,9 +6,19 @@ using MudBlazor;
 
 namespace CustomResume.Library.Application.Components;
 
-public partial class MainLayoutPage
+public partial class MainLayoutPage : IDisposable
 {
     protected override async Task OnInitializedAsync()
+    {
+        WebsiteRepo.Changed += OnSiteChanged;
+        await LoadSiteAsync();
+    }
+
+    private void OnSiteChanged() => _ = InvokeAsync(LoadSiteAsync);
+
+    public void Dispose() => WebsiteRepo.Changed -= OnSiteChanged;
+
+    private async Task LoadSiteAsync()
     {
         _websiteDatabaseData = await WebsiteRepo.GetWebsiteData();
         _configurations = await WebsiteRepo.GetConfigurations();
