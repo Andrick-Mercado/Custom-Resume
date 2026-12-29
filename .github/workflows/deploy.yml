@@ -17,6 +17,9 @@ permissions:
 jobs:
   test:
     name: Test
+    # A repository made from this template starts with this template's content. The desktop app publishes the user's own
+    # right after, which would have to wait for this one.
+    if: github.event.created != true
     uses: ./.github/workflows/ci.yml
 
   # Skipped when the build or any test fails, which leaves the live site as it was.

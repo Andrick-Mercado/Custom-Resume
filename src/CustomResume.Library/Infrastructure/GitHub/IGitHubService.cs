@@ -31,8 +31,11 @@ public interface IGitHubService
         IReadOnlyCollection<string> deletedPaths = null, string message = "Update site content",
         CancellationToken cancellationToken = default);
 
-    /// <summary>Waits until GitHub has built and tested the site of this commit, which takes some minutes.</summary>
-    Task<Result<Deployment>> WaitForDeploymentAsync(GitHubRepository repository, string commitSha,
+    /// <summary>
+    /// Waits until GitHub has built and tested the site of this commit, which takes some minutes. For a commit without
+    /// changes, that is the newest deployment.
+    /// </summary>
+    Task<Result<Deployment>> WaitForDeploymentAsync(GitHubRepository repository, PublishedCommit commit,
         IProgress<Deployment> progress = null, CancellationToken cancellationToken = default);
 
     /// <summary>Makes the deployed site public and gives its address. Does nothing if it already is.</summary>

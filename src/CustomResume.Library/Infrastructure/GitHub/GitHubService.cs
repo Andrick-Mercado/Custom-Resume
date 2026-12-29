@@ -145,6 +145,11 @@ public partial class GitHubService(HttpClient http, IGitHubAuthService auth, Git
         changes.AddRange(deletions.Where(existing.ContainsKey)
             .Select(path => new { path, mode = "100644", type = "blob", sha = (string)null }));
 
+        // Only a repository that was just made from the template has a single commit.
+        if (parent.Data.Parents is [])
+            changes.AddRange(options.TemplateOnlyFiles.Where(existing.ContainsKey)
+                .Select(path => new { path, mode = "100644", type = "blob", sha = (string)null }));
+
         if (changes.Count == 0)
             return (Result<PublishedCommit>.Successful(new PublishedCommit(head.Data, false)), false);
 
@@ -168,15 +173,17 @@ public partial class GitHubService(HttpClient http, IGitHubAuthService auth, Git
         return (update.As<PublishedCommit>(), newHead.IsSuccessful && newHead.Data != head.Data);
     }
 
-    public async Task<Result<Deployment>> WaitForDeploymentAsync(GitHubRepository repository, string commitSha,
+    public async Task<Result<Deployment>> WaitForDeploymentAsync(GitHubRepository repository, PublishedCommit commit,
         IProgress<Deployment> progress = null, CancellationToken cancellationToken = default)
     {
+        // Without changes there may be no deployment of this very commit, for example after an edit of the README on GitHub.
+        var filter = commit.HasChanges ? $"head_sha={commit.Sha}" : $"branch={Uri.EscapeDataString(repository.DefaultBranch)}";
         var start = time.GetUtcNow();
         Deployment last = null;
         while (true)
         {
             var result = await SendAsync<RunsResponse>(HttpMethod.Get,
-                $"repos/{repository.FullName}/actions/runs?head_sha={commitSha}&per_page=100", null, cancellationToken);
+                $"repos/{repository.FullName}/actions/runs?{filter}&per_page=100", null, cancellationToken);
             if (result.IsNotSuccessful && result.HttpResult is not HttpStatusResult.ServerError)
                 return result.As<Deployment>();
 
@@ -277,7 +284,7 @@ public partial class GitHubService(HttpClient http, IGitHubAuthService auth, Git
 
     private record ShaResponse(string Sha);
     private record RefResponse(ShaResponse Object);
-    private record CommitResponse(string Sha, ShaResponse Tree);
+    private record CommitResponse(string Sha, ShaResponse Tree, List<ShaResponse> Parents);
     private record TreeResponse(List<TreeEntry> Tree);
     private record TreeEntry(string Path, string Type, string Sha);
     private record RunsResponse(List<Run> WorkflowRuns);

@@ -1,0 +1,183 @@
+@using CustomResume.Library.Infrastructure.GitHub
+@implements IDisposable
+@inject SitePublisher Publisher
+@inject IGitHubAuthService Auth
+@inject IJSRuntime Js
+@inject ISnackbar Snackbar
+
+<div class="publish-form">
+    @if (Publisher.SignInCode is { } signIn)
+    {
+        <MudText Typo="Typo.body2">Type this code on GitHub, and approve the app there.</MudText>
+        <div class="d-flex align-center my-3">
+            <MudText Typo="Typo.h4" Style="letter-spacing:0.1em" data-testid="code">@signIn.UserCode</MudText>
+            <EditorButton Icon="@Icons.Material.Filled.ContentCopy" Label="Copy the code" Click="@(() => CopyAsync(signIn.UserCode))"/>
+        </div>
+        <MudButton Variant="Variant.Outlined" Color="Color.Inherit" StartIcon="@Icons.Material.Filled.OpenInNew" Href="@signIn.VerificationUri" Target="_blank">Open GitHub</MudButton>
+        <MudButton Color="Color.Inherit" OnClick="Publisher.Cancel">Cancel</MudButton>
+        <MudProgressLinear Indeterminate="true" Class="mt-4" aria-label="Waiting for GitHub"/>
+    }
+    else if (Publisher.User is { } user)
+    {
+        <div class="d-flex align-center mb-3">
+            <MudText Typo="Typo.body2">Signed in to GitHub as <b>@user.Login</b></MudText>
+            <MudSpacer/>
+            <MudButton Size="Size.Small" Color="Color.Inherit" Disabled="Publisher.IsBusy" OnClick="Publisher.SignOutAsync">Sign out</MudButton>
+        </div>
+
+        <MudSelect T="GitHubRepository" Value="Publisher.Target" ValueChanged="Publisher.Select" Disabled="Publisher.IsBusy" Label="Publish to"
+                   ToStringFunc="@(repository => repository?.Name ?? NewSite)" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-3">
+            <MudSelectItem T="GitHubRepository" Value="null">@NewSite</MudSelectItem>
+            @foreach (var repository in Publisher.Repositories)
+            {
+                <MudSelectItem T="GitHubRepository" Value="repository">@repository.Name</MudSelectItem>
+            }
+        </MudSelect>
+
+        @if (Publisher.Target is null)
+        {
+            <MudTextField T="string" Value="Name" ValueChanged="@(text => _name = text?.Trim())" Immediate="true" Disabled="Publisher.IsBusy" Label="Name of the new repository"
+                          HelperText="@($"The address will be {AddressOf(Name, user.Login)}")" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-3"/>
+            <MudText Typo="Typo.body2" Class="mb-3">The repository is public, because GitHub shows only the sites of public repositories for free.</MudText>
+        }
+        else
+        {
+            <MudText Typo="Typo.body2" Class="mb-3">
+                This replaces the content of the site in
+                <MudLink Href="@Publisher.Target.HtmlUrl" Target="_blank" Color="Color.Inherit" Underline="Underline.Always" Typo="Typo.body2">@Publisher.Target.FullName</MudLink>.
+                Earlier versions stay in its history.
+            </MudText>
+        }
+
+        <MudButton Variant="Variant.Outlined" Color="Color.Inherit" StartIcon="@Icons.Material.Filled.CloudUpload" OnClick="@(() => Publisher.PublishAsync(Name))"
+                   Disabled="@(Publisher.IsBusy || HasProblems || Publisher.Target is null && string.IsNullOrEmpty(Name))">Publish</MudButton>
+
+        @if (Publisher.Step is not PublishStep.None)
+        {
+            <ul class="mt-4" style="list-style:none" aria-label="Progress">
+                @foreach (var (step, text) in _steps)
+                {
+                    // Making a repository is only a step of the first publish.
+                    if (step is PublishStep.Creating && Publisher.IsNewSite is false) continue;
+                    <li class="d-flex align-center mb-1" aria-current="@(step == Publisher.Step ? "step" : null)">
+                        @if (step == Publisher.Step && Publisher.IsBusy)
+                        {
+                            <MudProgressCircular Indeterminate="true" Size="Size.Small" Color="Color.Inherit" Class="mr-2"/>
+                        }
+                        else
+                        {
+                            <MudIcon Icon="@IconOf(step)" Class="mr-2"/>
+                        }
+                        <MudText Typo="Typo.body2">@text</MudText>
+                    </li>
+                }
+            </ul>
+            @if (Publisher.Step is PublishStep.Deploying && Publisher.IsBusy)
+            {
+                <MudText Typo="Typo.body2" Class="mt-2">This takes some minutes. You can go on editing.</MudText>
+                <MudButton Size="Size.Small" Color="Color.Inherit" OnClick="Publisher.Cancel">Stop waiting</MudButton>
+            }
+            @if (Publisher.DeploymentUrl is { } deployment)
+            {
+                <MudButton Size="Size.Small" Color="Color.Inherit" Href="@deployment" Target="_blank">Details on GitHub</MudButton>
+            }
+        }
+
+        @if (Publisher.Step is PublishStep.Done)
+        {
+            <MudAlert Severity="Severity.Success" Class="mt-3" Style="color:inherit">
+                Your site is published at
+                <MudLink Href="@Publisher.SiteUrl" Target="_blank" Color="Color.Inherit" Underline="Underline.Always">@Publisher.SiteUrl</MudLink>.
+                GitHub can take a few more minutes to show it.
+            </MudAlert>
+        }
+    }
+    else if (Publisher.IsBusy || Publisher.IsLoaded is false)
+    {
+        <MudProgressLinear Indeterminate="true" aria-label="Asking GitHub"/>
+    }
+    else
+    {
+        <MudText Typo="Typo.body2" Class="mb-3">
+            Your site is published for free with GitHub Pages, from a repository in your own GitHub account.
+        </MudText>
+        <MudButton Variant="Variant.Outlined" Color="Color.Inherit" StartIcon="@Icons.Custom.Brands.GitHub" OnClick="Publisher.SignInAsync">Sign in with GitHub</MudButton>
+        <MudText Typo="Typo.body2" Class="mt-3">
+            GitHub will ask you to give the app access to your repositories. It changes only the one that you publish to, and you can
+            <MudLink Href="@Auth.ManageAccessUrl" Target="_blank" Color="Color.Inherit" Underline="Underline.Always" Typo="Typo.body2">take the access away</MudLink> at any time.
+        </MudText>
+    }
+
+    @if (Publisher.Errors.Count > 0)
+    {
+        <MudAlert Severity="Severity.Error" Class="mt-3" Style="color:inherit" role="alert">
+            @foreach (var error in Publisher.Errors)
+            {
+                <div style="overflow-wrap:anywhere">@error</div>
+            }
+        </MudAlert>
+    }
+</div>
+
+@code {
+    private const string NewSite = "A new site";
+
+    private static readonly (PublishStep Step, string Text)[] _steps =
+    [
+        (PublishStep.Creating, "Create the repository"),
+        (PublishStep.Uploading, "Upload your content"),
+        (PublishStep.Deploying, "GitHub builds and tests the site"),
+        (PublishStep.TurningOnPages, "Make the site public")
+    ];
+
+    private string _name;
+
+    /// <summary>True while the site has something to fix first, which the editor lists below.</summary>
+    [Parameter] public bool HasProblems { get; set; }
+
+    private string Name => _name ?? SuggestedName;
+
+    /// <summary>The short address that GitHub gives to one site of each user, or another name when that is taken.</summary>
+    private string SuggestedName
+    {
+        get
+        {
+            var own = $"{Publisher.User?.Login}.github.io";
+            return Publisher.Repositories.Any(repository => string.Equals(repository.Name, own, StringComparison.OrdinalIgnoreCase)) ? "my-site" : own;
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        Publisher.Changed += OnChanged;
+        await Publisher.LoadAsync();
+    }
+
+    public void Dispose() => Publisher.Changed -= OnChanged;
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private static string AddressOf(string name, string login)
+    {
+        var host = $"{login}.github.io".ToLowerInvariant();
+        return string.Equals(name, host, StringComparison.OrdinalIgnoreCase) ? $"https://{host}/" : $"https://{host}/{name}/";
+    }
+
+    private string IconOf(PublishStep step) =>
+        step < Publisher.Step ? Icons.Material.Filled.CheckCircle
+        : step == Publisher.Step ? Icons.Material.Filled.Error
+        : Icons.Material.Filled.RadioButtonUnchecked;
+
+    private async Task CopyAsync(string text)
+    {
+        try
+        {
+            await Js.InvokeVoidAsync("navigator.clipboard.writeText", text);
+            Snackbar.Add("Copied");
+        }
+        catch (JSException)
+        {
+            Snackbar.Add("The code could not be copied. Type it on GitHub instead.", Severity.Warning);
+        }
+    }
+}

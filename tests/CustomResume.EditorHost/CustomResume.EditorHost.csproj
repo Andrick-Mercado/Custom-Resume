@@ -10,4 +10,8 @@
 		<ProjectReference Include="..\..\src\CustomResume.Library\CustomResume.Library.csproj" />
 	</ItemGroup>
 
+	<ItemGroup>
+		<Compile Include="..\CustomResume.Library.Tests\GitHub\FakeGitHub.cs" Link="FakeGitHub.cs" />
+	</ItemGroup>
+
 </Project>

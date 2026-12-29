@@ -15,11 +15,17 @@ public class GitHubOptions
     public string TemplateOwner { get; init; } = "Andrick-Mercado";
     public string TemplateRepository { get; init; } = "Custom-Resume";
 
-    /// <summary>Where the site's files are in a repository. The app never changes anything outside this folder.</summary>
+    /// <summary>Where the site's files are in a repository. Apart from <see cref="TemplateOnlyFiles"/>, the app changes nothing outside this folder.</summary>
     public string SiteFolder { get; init; } = "src/CustomResume.Blazor/wwwroot/";
 
     /// <summary>Every site has this file, so a repository without it is not a site.</summary>
     public string SiteDataPath { get; init; } = "database/websiteData.json";
+
+    /// <summary>
+    /// Files of the template that only its own repository needs. The first publish to a new site removes them.
+    /// Dependabot would otherwise open pull requests in every site.
+    /// </summary>
+    public IReadOnlyList<string> TemplateOnlyFiles { get; init; } = [".github/dependabot.yml"];
 
     /// <summary>The workflow that publishes the site, and the branch it writes the finished pages to.</summary>
     public string DeployWorkflow { get; init; } = ".github/workflows/deploy.yml";

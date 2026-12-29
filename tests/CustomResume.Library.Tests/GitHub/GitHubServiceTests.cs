@@ -50,6 +50,22 @@ public class GitHubServiceTests
     }
 
     [Fact]
+    public async Task Only_the_first_publish_removes_what_a_new_site_does_not_need()
+    {
+        const string dependabot = ".github/dependabot.yml";
+        var gitHub = new FakeGitHub(new() { [dependabot] = "version: 2", [FakeGitHub.DataPath] = "{}" });
+        var http = new HttpClient(gitHub);
+        var service = new GitHubService(http, new GitHubAuthService(http, _store, new GitHubOptions(), _time), new GitHubOptions(), _time);
+
+        await service.PublishAsync(_repository, [File("images/me.png", "me")], cancellationToken: Cancellation);
+        Assert.Equal([FakeGitHub.DataPath, Images + "me.png"], gitHub.Files.Keys.Order());
+
+        gitHub.Push(dependabot, "the user's own");
+        await service.PublishAsync(_repository, [File("images/me.png", "changed")], cancellationToken: Cancellation);
+        Assert.Equal("the user's own", gitHub.Files[dependabot]);
+    }
+
+    [Fact]
     public async Task Publishing_the_same_files_changes_nothing()
     {
         var before = _gitHub.Head;
@@ -190,10 +206,22 @@ public class GitHubServiceTests
             Runs("in_progress"), Runs("completed", "success"));
         var steps = new Steps();
 
-        var result = await _service.WaitForDeploymentAsync(_repository, "abc", steps, Cancellation);
+        var result = await _service.WaitForDeploymentAsync(_repository, new("abc", true), steps, Cancellation);
 
         Assert.Equal(new Deployment(DeploymentState.Succeeded, "https://run"), result.Data);
         Assert.Equal([new(DeploymentState.Waiting, null), new(DeploymentState.Waiting, "https://run"), new(DeploymentState.Running, "https://run")], steps);
+    }
+
+    [Theory]
+    [InlineData(true, "?head_sha=abc&")]
+    [InlineData(false, "?branch=main&")]
+    public async Task Without_changes_the_newest_deployment_counts(bool hasChanges, string expected)
+    {
+        _gitHub.Script(RunsRequest, Runs("completed", "success"));
+
+        await _service.WaitForDeploymentAsync(_repository, new("abc", hasChanges), cancellationToken: Cancellation);
+
+        Assert.StartsWith(expected, _gitHub.LastQuery);
     }
 
     [Theory]
@@ -203,7 +231,7 @@ public class GitHubServiceTests
     {
         _gitHub.Script(RunsRequest, Runs("completed", conclusion));
 
-        var error = Assert.Single((await _service.WaitForDeploymentAsync(_repository, "abc", cancellationToken: Cancellation)).Errors);
+        var error = Assert.Single((await _service.WaitForDeploymentAsync(_repository, new("abc", true), cancellationToken: Cancellation)).Errors);
 
         Assert.Contains(expected, error);
         Assert.Contains("https://run", error);
@@ -214,7 +242,7 @@ public class GitHubServiceTests
     {
         _gitHub.Script(RunsRequest, Enumerable.Repeat(Runs(), 1000).ToArray());
 
-        var result = await _service.WaitForDeploymentAsync(_repository, "abc", cancellationToken: Cancellation);
+        var result = await _service.WaitForDeploymentAsync(_repository, new("abc", true), cancellationToken: Cancellation);
 
         Assert.Contains("https://github.com/me/my-site/actions", Assert.Single(result.Errors));
     }
